@@ -1,5 +1,6 @@
 ========================================================================
                           NRK NEDLASTER GUI
+                             Versjon 1.52
 ========================================================================
 
 Velkommen til NRK Nedlaster GUI!
@@ -37,6 +38,25 @@ programmet ta seg av nedlasting, undertekster og eventuell omkoding.
     hastighet på 720p/1080p materiale).
   - Sømløs fallback: Bytter automatisk over til CPU dersom grafikkortet
     ikke støtter den valgte kodeksen eller får en feil.
+  - Valg av GPU-nivå: Klikk på GPU-måleren i hovedvinduet for å bestemme
+    hvor hardt grafikkortet skal jobbe:
+      Lav     - maks x3. Fint når du bruker PC-en til annet samtidig,
+                eller vil holde viften rolig.
+      Middels - maks x8. God fart uten å presse maskinen helt.
+      Høy     - ubegrenset (standard). Så fort maskinen klarer.
+    Valget huskes til neste gang, og aktivt nivå vises på måleren
+    (f.eks. "GPU · Middels").
+
+* Systemovervåking i hovedvinduet:
+  - CPU- og GPU-målere som viser belastning i sanntid.
+  - Under omkoding vises hastigheten som x-faktor (f.eks. x6.4 = 6,4
+    ganger avspillingshastighet), med prosent i en mindre linje under.
+  - Temperatur på CPU og GPU der Windows gjør den tilgjengelig. På
+    maskiner med integrert grafikk (f.eks. Intel Arc/Iris i bærbare)
+    deler GPU og CPU samme brikke, og GPU-temperaturen vises da som et
+    anslag merket med "≈".
+  - RAM-stolpe som viser hvor mye minne som er brukt og ledig. Stolpen
+    blir gul ved 75 % og rød ved 90 % bruk.
 
 * Eget nedlastings- og bearbeidingsvindu:
   - Eget live-vindu som åpnes automatisk under nedlasting.
@@ -49,7 +69,8 @@ programmet ta seg av nedlasting, undertekster og eventuell omkoding.
 
 * Ren og informativ logg (Info vs. Debug):
   - Info-modus (standard/anbefalt): Viser en folkelig og ryddig oppsummering
-    av tidsbruk, snitthastighet, benyttet GPU og ferdig filnavn.
+    av tidsbruk, snitthastighet, benyttet GPU og GPU-nivå, og ferdig
+    filnavn.
   - Debug-modus: Viser full teknisk utskrift med detaljerte steg for feilsøking.
   - Kan enkelt veksles i innstillingene eller rett i loggvinduet.
 
@@ -106,10 +127,14 @@ programmet ta seg av nedlasting, undertekster og eventuell omkoding.
    - Velg ønsket videokodeks (x264, x265 eller AV1).
    - Velg språk for undertekster (norsk, svensk, dansk).
 
-6. Klikk på "START NEDLASTING".
+6. (Valgfritt: Klikk på GPU-måleren og velg Lav, Middels eller Høy for å
+   bestemme hvor mye grafikkortet skal brukes til omkodingen).
 
-7. Logg- og bearbeidingsvinduet åpnes automatisk og viser nedlasting,
-   eventuell maskinvare-omkoding og ferdigstillelse.
+7. Klikk på "START NEDLASTING".
+
+8. Logg- og bearbeidingsvinduet åpnes automatisk og viser nedlasting,
+   eventuell maskinvare-omkoding og ferdigstillelse. I hovedvinduet kan
+   du følge hastighet, temperatur og minnebruk underveis.
 
 
 ------------------------------------------------------------------------
@@ -138,6 +163,8 @@ oppdatert for deg via Innstillinger-menyen.
   - Intel Arc / Intel Core med Iris Xe / UHD Graphics (Intel QSV)
   - NVIDIA GeForce GTX / RTX (NVENC)
   - AMD Radeon RX (AMF)
+* Temperaturvisning krever at maskinvaren og driverne rapporterer
+  temperatur til Windows. Gjør de ikke det, skjules den bare.
 
 
 ------------------------------------------------------------------------
