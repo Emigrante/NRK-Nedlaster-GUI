@@ -21,6 +21,18 @@ I stedet for å knote med kompliserte kommandolinjeverktøy i terminalen, limer 
   * Gjenkjenner automatisk grafikkort i maskinen: **Intel Arc** (Intel QSV), **NVIDIA** (NVENC) og **AMD** (AMF).
   * Utnytter dedikert maskinvare for lynrask omkoding (f.eks. 40–50x hastighet på 720p/1080p materiale).
   * Sømløs fallback: Bytter automatisk over til prosessor (CPU) dersom grafikkortet ikke støtter den valgte kodeksen eller opplever en feil.
+  * **Valg av GPU-nivå**: Klikk på GPU-måleren i hovedvinduet for å bestemme hvor hardt grafikkortet skal jobbe. Valget huskes, og aktivt nivå vises på måleren (f.eks. `GPU · Middels`).
+
+    | Nivå | Maks hastighet | Passer når |
+    |---|---|---|
+    | **Lav** | x3 | du bruker PC-en til annet samtidig, eller vil holde viften rolig |
+    | **Middels** | x8 | du vil ha god fart uten å presse maskinen helt |
+    | **Høy** *(standard)* | ubegrenset | du vil bli ferdig så fort som mulig |
+* **Systemovervåking i hovedvinduet**:
+  * CPU- og GPU-målere som viser belastning i sanntid.
+  * Under omkoding vises hastigheten som x-faktor (f.eks. `x6.4` = 6,4 ganger avspillingshastighet), med prosent i en mindre linje under.
+  * Temperatur på CPU og GPU der Windows gjør den tilgjengelig. På maskiner med integrert grafikk (f.eks. Intel Arc/Iris i bærbare) deler GPU og CPU samme brikke, og GPU-temperaturen vises da som et anslag merket med `≈`.
+  * RAM-stolpe som viser hvor mye minne som er brukt og ledig. Stolpen blir gul ved 75 % og rød ved 90 % bruk.
 * **Eget nedlastings- og bearbeidingsvindu**:
   * Eget live-vindu som åpnes automatisk under nedlasting og bearbeiding.
   * To separate sanntids framdriftsindikatorer:
@@ -30,7 +42,7 @@ I stedet for å knote med kompliserte kommandolinjeverktøy i terminalen, limer 
   * Viser aktiv fil og kø-indeks (f.eks. `Fil 2/5`).
   * Valg for automatisk åpning og automatisk lukking når ferdig, samt mulighet for å skjule vinduet mens jobben fortsetter i bakgrunnen.
 * **Ren og informativ logg (Info vs. Debug)**:
-  * **Info-modus** *(standard/anbefalt)*: Viser en folkelig og ryddig oppsummering av tidsbruk, snitthastighet, benyttet GPU og ferdig filnavn.
+  * **Info-modus** *(standard/anbefalt)*: Viser en folkelig og ryddig oppsummering av tidsbruk, snitthastighet, benyttet GPU og GPU-nivå, og ferdig filnavn.
   * **Debug-modus**: Viser full teknisk utskrift med 10 %-milepæler og detaljer for feilsøking.
   * Kan enkelt veksles i innstillingene eller rett i loggvinduet.
 * **Standardisert scene-filnavngiving**:
@@ -67,8 +79,9 @@ I stedet for å knote med kompliserte kommandolinjeverktøy i terminalen, limer 
    * Velg ønsket oppløsning (f.eks. 1080p, 720p, Best).
    * Velg ønsket videokodeks (x264, x265 eller AV1).
    * Velg språk for undertekster (norsk, svensk, dansk).
-6. **Klikk på «START NEDLASTING»**.
-7. **Logg- og bearbeidingsvinduet** åpnes automatisk og viser nedlasting, eventuell maskinvare-omkoding og ferdigstillelse.
+6. **Velg GPU-nivå** *(valgfritt)*: Klikk på GPU-måleren og velg Lav, Middels eller Høy.
+7. **Klikk på «START NEDLASTING»**.
+8. **Logg- og bearbeidingsvinduet** åpnes automatisk og viser nedlasting, eventuell maskinvare-omkoding og ferdigstillelse. I hovedvinduet kan du følge hastighet, temperatur og minnebruk underveis.
 
 ---
 
@@ -92,6 +105,7 @@ Disse verktøyene ligger i undermappen `Tools`. Programmet holder disse oppdater
   * Intel Arc / Intel Core med Iris Xe / UHD Graphics (Intel QSV)
   * NVIDIA GeForce GTX / RTX (NVENC)
   * AMD Radeon RX (AMF)
+* Temperaturvisning krever at maskinvaren og driverne rapporterer temperatur til Windows. Gjør de ikke det, skjules den bare.
 
 ---
 
