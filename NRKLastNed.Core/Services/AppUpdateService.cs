@@ -30,7 +30,7 @@ namespace NRKLastNed.Core.Services
 
         public static void ShowReleaseNotesIfJustUpdated()
         {
-            // Placeholder for release notes notification
+            // TODO: vis endringslogg etter oppdatering
         }
 
         public static string FormatUpdatePromptMessage(AppUpdateInfo info)
@@ -84,7 +84,7 @@ namespace NRKLastNed.Core.Services
             }
             catch { }
 
-            return "1.51";
+            return "1.52";
         }
 
         public async Task<AppUpdateInfo> CheckForAppUpdatesAsync()

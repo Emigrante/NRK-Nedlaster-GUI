@@ -33,6 +33,9 @@ namespace NRKLastNed.Core.Models
         // Maskinvareakselerasjon (GPU naar tilgjengelig)
         public bool UseHardwareAcceleration { get; set; } = true;
 
+        // GPU-belastning ved rekoding: "Low", "Medium" eller "High" (se GpuUsageLevels)
+        public string GpuUsageLevel { get; set; } = GpuUsageLevels.High;
+
         // Auto-aapne nedlastingslogg naar nedlasting starter
         public bool AutoOpenDownloadLog { get; set; } = true;
 

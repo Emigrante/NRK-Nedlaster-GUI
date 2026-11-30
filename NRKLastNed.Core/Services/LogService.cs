@@ -48,7 +48,7 @@ namespace NRKLastNed.Core.Services
                     {
                         _writer.WriteLine($"[{now:HH:mm:ss}] [{level}] {message}");
 
-                        // Tving kun umiddelbar disk-flush på Info/Error, slik at Debug-logging ikke bremser nedlasting
+                        // Flush bare på Info/Error, ellers bremser debug-loggingen nedlastingen
                         if (level <= LogLevel.Info)
                         {
                             _writer.Flush();
@@ -57,7 +57,7 @@ namespace NRKLastNed.Core.Services
                 }
                 catch
                 {
-                    // Ignorer feil for å ikke krasje appen
+                    // Logging skal aldri krasje appen
                 }
             }
         }

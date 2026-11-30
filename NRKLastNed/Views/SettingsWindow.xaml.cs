@@ -45,12 +45,12 @@ namespace NRKLastNed.Views
             cmbLogLevel.ItemsSource = Enum.GetValues(typeof(LogLevel));
             cmbDefaultCodec.ItemsSource = VideoCodecs.All;
 
-            // NY: Initialiser TV/Radio-mapper
+            // TV/radio-mapper
             txtTvOutput.Text = _settings.TvOutputFolder;
             txtRadioOutput.Text = _settings.RadioOutputFolder;
             chkUseSameFolder.IsChecked = _settings.UseSameFolderForBoth;
 
-            // Oppdater synlighet av Radio-mappe basert på delt-mappe checkbox
+            // Skjul radiomappen når samme mappe brukes for begge
             UpdateRadioFolderVisibility();
 
             txtTemp.Text = _settings.TempFolder;
@@ -94,7 +94,7 @@ namespace NRKLastNed.Views
 
         private async Task CheckVersionsAsync()
         {
-            // --- 1. SJEKK APP OPPDATERING ---
+            // Appen
             lblAppVersion.Text = "Sjekker...";
             btnAppUpdate.IsEnabled = false;
 
@@ -113,7 +113,7 @@ namespace NRKLastNed.Views
                 btnAppUpdate.IsEnabled = false;
             }
 
-            // --- 2. SJEKK YT-DLP OPPDATERING ---
+            // yt-dlp
             lblYtDlpVersion.Text = "Sjekker...";
             btnYtDlpUpdate.IsEnabled = false;
 
@@ -121,28 +121,28 @@ namespace NRKLastNed.Views
 
             if (_pendingYtDlpUpdate != null && (_pendingYtDlpUpdate.CurrentVersion == "Ikke installert" || _pendingYtDlpUpdate.CurrentVersion == "Ukjent"))
             {
-                // STATUS: MANGLER
+                // Mangler
                 lblYtDlpVersion.Text = "Mangler (Må lastes ned)";
                 btnYtDlpUpdate.Content = "Last ned";
                 btnYtDlpUpdate.IsEnabled = true;
             }
             else if (_pendingYtDlpUpdate != null && _pendingYtDlpUpdate.IsNewVersionAvailable)
             {
-                // STATUS: NY VERSJON
+                // Ny versjon
                 lblYtDlpVersion.Text = "Ny versjon tilgjengelig";
                 btnYtDlpUpdate.Content = "Oppdater";
                 btnYtDlpUpdate.IsEnabled = true;
             }
             else
             {
-                // STATUS: OPPDATERT
+                // Oppdatert
                 lblYtDlpVersion.Text = "Siste versjon installert";
                 btnYtDlpUpdate.Content = "Oppdatert";
                 btnYtDlpUpdate.IsEnabled = false;
             }
 
 
-            // --- 3. SJEKK FFMPEG OPPDATERING ---
+            // FFmpeg
             lblFfmpegVersion.Text = "Sjekker...";
             btnFfmpegUpdate.IsEnabled = false;
 
@@ -151,21 +151,21 @@ namespace NRKLastNed.Views
 
             if (installedFfmpeg == "Ikke installert")
             {
-                // STATUS: MANGLER
+                // Mangler
                 lblFfmpegVersion.Text = "Mangler (Må lastes ned)";
                 btnFfmpegUpdate.Content = "Last ned";
                 btnFfmpegUpdate.IsEnabled = true;
             }
             else if (_pendingFfmpegUpdate != null && _pendingFfmpegUpdate.IsNewVersionAvailable)
             {
-                // STATUS: NY VERSJON
+                // Ny versjon
                 lblFfmpegVersion.Text = "Ny versjon tilgjengelig";
                 btnFfmpegUpdate.Content = "Oppdater";
                 btnFfmpegUpdate.IsEnabled = true;
             }
             else
             {
-                // STATUS: OPPDATERT
+                // Oppdatert
                 lblFfmpegVersion.Text = "Siste versjon installert";
                 btnFfmpegUpdate.Content = "Oppdatert";
                 btnFfmpegUpdate.IsEnabled = false;
@@ -254,7 +254,7 @@ namespace NRKLastNed.Views
             await CheckVersionsAsync();
         }
 
-        // NY: TV-mappe browser
+        // Velg TV-mappe
         private void BrowseTvOutput_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new OpenFolderDialog
@@ -266,14 +266,14 @@ namespace NRKLastNed.Views
             if (dialog.ShowDialog() == true) txtTvOutput.Text = dialog.FolderName;
         }
 
-        // NY: Radio-mappe browser
+        // Velg radiomappe
         private void BrowseRadioOutput_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new OpenFolderDialog();
             if (dialog.ShowDialog() == true) txtRadioOutput.Text = dialog.FolderName;
         }
 
-        // NY: Checkbox for delt mappe
+        // Samme mappe for TV og radio
         private void chkUseSameFolder_Checked(object sender, RoutedEventArgs e)
         {
             UpdateRadioFolderVisibility();

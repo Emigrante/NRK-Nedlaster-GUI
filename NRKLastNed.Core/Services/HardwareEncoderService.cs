@@ -69,7 +69,7 @@ namespace NRKLastNed.Core.Services
 
         /// <summary>
         /// Finner GPU og verifiserer tilgjengelige maskinvareenkodere i FFmpeg.
-        /// Kjører testene parallelt og cacher resultatet i minnet for hele appens levetid.
+        /// Resultatet caches så lenge appen kjører.
         /// </summary>
         public static async Task<HardwareCapabilities> GetCapabilitiesAsync(string ffmpegPath)
         {
@@ -92,7 +92,7 @@ namespace NRKLastNed.Core.Services
 
                     if (File.Exists(ffmpegPath) && caps.Vendor != GpuVendor.None && caps.Vendor != GpuVendor.Unknown)
                     {
-                        // Kjør alle tre kodeks-testene parallelt i stedet for sekvensielt (3x raskere!)
+                        // Testene er uavhengige, så de kan kjøre parallelt
                         var av1Task = ProbeEncoderAsync(ffmpegPath, GetCandidateEncoder(caps.Vendor, "AV1"));
                         var hevcTask = ProbeEncoderAsync(ffmpegPath, GetCandidateEncoder(caps.Vendor, "HEVC"));
                         var h264Task = ProbeEncoderAsync(ffmpegPath, GetCandidateEncoder(caps.Vendor, "H264"));
@@ -124,9 +124,6 @@ namespace NRKLastNed.Core.Services
             return _cachedCapabilities ?? new HardwareCapabilities { GpuName = "Sjekker...", Vendor = GpuVendor.Unknown };
         }
 
-        /// <summary>
-        /// Asynkron metode for å hente enkoder uten å blokkere tråden.
-        /// </summary>
         public static async Task<HardwareEncoderInfo> GetEncoderAsync(string codec, bool useHardware, string ffmpegPath)
         {
             if (codec == VideoCodecs.None || codec == VideoCodecs.LegacyNone)
@@ -221,7 +218,7 @@ namespace NRKLastNed.Core.Services
         {
             return (vendor, type) switch
             {
-                // Intel Quick Sync Video (QSV) med maskinvaredekoding og asynkron pipeline
+                // Intel QSV
                 (GpuVendor.Intel, "AV1") => new HardwareEncoderInfo
                 {
                     EncoderName = "av1_qsv",
@@ -247,7 +244,7 @@ namespace NRKLastNed.Core.Services
                     IsHardwareAccelerated = true
                 },
 
-                // NVIDIA NVENC med CUDA-dekoding
+                // NVIDIA NVENC
                 (GpuVendor.Nvidia, "AV1") => new HardwareEncoderInfo
                 {
                     EncoderName = "av1_nvenc",
@@ -273,7 +270,7 @@ namespace NRKLastNed.Core.Services
                     IsHardwareAccelerated = true
                 },
 
-                // AMD AMF med D3D11VA-dekoding
+                // AMD AMF
                 (GpuVendor.Amd, "AV1") => new HardwareEncoderInfo
                 {
                     EncoderName = "av1_amf",
@@ -372,7 +369,7 @@ namespace NRKLastNed.Core.Services
             {
                 if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
                 {
-                    // 1. Lynrask sjekk med reg.exe (~15 ms og minimalt minne sammenlignet med ~2.5s for powershell.exe)
+                    // reg.exe er mye raskere enn å starte PowerShell (~15 ms mot ~2,5 s)
                     var regPsi = new ProcessStartInfo
                     {
                         FileName = "reg.exe",
@@ -418,7 +415,7 @@ namespace NRKLastNed.Core.Services
                     if (!string.IsNullOrEmpty(best))
                         return best;
 
-                    // 2. Fallback til PowerShell dersom registeroppslag ikke ga resultat
+                    // Fant ingenting i registeret, prøv PowerShell
                     var psi = new ProcessStartInfo
                     {
                         FileName = "powershell.exe",
@@ -478,8 +475,7 @@ namespace NRKLastNed.Core.Services
         }
 
         /// <summary>
-        /// Tester om en enkoder faktisk lar seg initialisere av den lokale FFmpeg-binæren.
-        /// Kjører uten unødvendig stdout/stderr-buffering i minnet.
+        /// Sjekker at FFmpeg faktisk får startet enkoderen (driveren kan mangle selv om GPU-en finnes).
         /// </summary>
         private static async Task<bool> ProbeEncoderAsync(string ffmpegPath, string encoder)
         {

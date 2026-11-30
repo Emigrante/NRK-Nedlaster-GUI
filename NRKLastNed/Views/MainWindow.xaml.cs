@@ -166,9 +166,18 @@ namespace NRKLastNed.Views
             aboutWindow.ShowDialog();
         }
 
+        private void GpuMeter_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (gpuMeter.ContextMenu == null) return;
+            gpuMeter.ContextMenu.PlacementTarget = gpuMeter;
+            gpuMeter.ContextMenu.IsOpen = true;
+            e.Handled = true;
+        }
+
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             _outputWindow?.ForceClose();
+            _vm.Dispose();
         }
     }
 }

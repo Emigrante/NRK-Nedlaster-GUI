@@ -77,7 +77,7 @@ namespace NRKLastNed.Views
 
             try
             {
-                // 1. Last ned yt-dlp dersom den mangler
+                // yt-dlp
                 if (_status.MissingYtDlp)
                 {
                     txtProgress.Text = "Laster ned yt-dlp fra GitHub releases...";
@@ -87,7 +87,7 @@ namespace NRKLastNed.Views
                     LogService.Log($"Automatisk installasjon av yt-dlp: {ytResult}", Core.Models.LogLevel.Info);
                 }
 
-                // 2. Last ned FFmpeg og FFprobe dersom en av dem mangler
+                // FFmpeg/FFprobe
                 if (_status.MissingFfmpeg || _status.MissingFfprobe)
                 {
                     txtProgress.Text = "Henter FFmpeg og FFprobe fra GitHub...";

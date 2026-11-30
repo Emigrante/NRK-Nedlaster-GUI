@@ -17,15 +17,13 @@
             <RowDefinition Height="Auto"/>
             <!-- Liste over manglende verktøy -->
             <RowDefinition Height="Auto"/>
-            <!-- Info tekst -->
+            <!-- Infotekst -->
             <RowDefinition Height="Auto"/>
             <!-- Progress / Handlinger -->
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- ═══════════════════════════════════════════════════ -->
-        <!-- HEADER MED ADVARSEL-IKON                            -->
-        <!-- ═══════════════════════════════════════════════════ -->
+        <!-- Advarsel -->
         <Grid Grid.Row="0" Margin="0,0,0,16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
@@ -43,9 +41,7 @@
             </StackPanel>
         </Grid>
 
-        <!-- ═══════════════════════════════════════════════════ -->
-        <!-- KORT MED MANGLENDE VERKTØY                          -->
-        <!-- ═══════════════════════════════════════════════════ -->
+        <!-- Manglende verktøy -->
         <Border Grid.Row="1" Background="{DynamicResource BgLight}" BorderBrush="{DynamicResource BorderColor}" 
                 BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,16">
             <ItemsControl x:Name="icMissingTools">
@@ -67,9 +63,7 @@
             </ItemsControl>
         </Border>
 
-        <!-- ═══════════════════════════════════════════════════ -->
-        <!-- FORKLARING OG SPØRSMÅL                              -->
-        <!-- ═══════════════════════════════════════════════════ -->
+        <!-- Forklaring -->
         <StackPanel Grid.Row="2" Margin="0,0,0,18">
             <TextBlock Text="Disse verktøyene kreves for å laste ned og bearbeide innhold fra NRK."
                        Foreground="{DynamicResource TextColor}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>
@@ -77,9 +71,7 @@
                        Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap"/>
         </StackPanel>
 
-        <!-- ═══════════════════════════════════════════════════ -->
-        <!-- KNAPPER ELLER FREMDRIFTSPANEL                       -->
-        <!-- ═══════════════════════════════════════════════════ -->
+        <!-- Knapper / fremdrift -->
         <Grid Grid.Row="3">
             <!-- Handlingsknapper -->
             <StackPanel x:Name="pnlActionButtons" Orientation="Horizontal" HorizontalAlignment="Right">

@@ -14,15 +14,13 @@
         <Grid.RowDefinitions>
             <!-- Header med aktiv fil og fremdrift -->
             <RowDefinition Height="Auto"/>
-            <!-- Terminal-output -->
+            <!-- Logg -->
             <RowDefinition Height="*"/>
             <!-- Footer -->
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- ═══════════════════════════════════════════════════ -->
-        <!-- HEADER: Aktiv fil, status og fremdrift              -->
-        <!-- ═══════════════════════════════════════════════════ -->
+        <!-- Aktiv fil og fremdrift -->
         <Border Grid.Row="0" Background="{DynamicResource BgLight}" CornerRadius="6" Padding="14,12" Margin="0,0,0,10"
                 BorderBrush="{DynamicResource BorderColor}" BorderThickness="1">
             <Grid>
@@ -57,7 +55,7 @@
                         VerticalAlignment="Top"
                         ToolTip="Tømmer terminal-loggen"/>
 
-                <!-- Fremdriftslinjer for aktiv fil: 1. Nedlasting, 2. Rekoding og klargjøring -->
+                <!-- Fremdrift for aktiv fil -->
                 <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -66,7 +64,7 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- 1. Nedlasting -->
+                    <!-- Nedlasting -->
                     <Grid Grid.Row="0" Margin="0,0,0,2">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -89,7 +87,7 @@
                                  Maximum="100" Value="0"
                                  Margin="0,0,0,8"/>
 
-                    <!-- 2. Rekoding og klargjøring -->
+                    <!-- Rekoding / klargjøring -->
                     <Grid Grid.Row="2" Margin="0,0,0,2">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -114,9 +112,7 @@
             </Grid>
         </Border>
 
-        <!-- ═══════════════════════════════════════════════════ -->
-        <!-- TERMINAL-OUTPUT                                     -->
-        <!-- ═══════════════════════════════════════════════════ -->
+        <!-- Logg -->
         <Border Grid.Row="1" Background="#0C0D0E" CornerRadius="6"
                 BorderBrush="{DynamicResource BorderColor}" BorderThickness="1">
             <TextBox x:Name="txtOutput"
@@ -133,9 +129,7 @@
                      Padding="8"/>
         </Border>
 
-        <!-- ═══════════════════════════════════════════════════ -->
-        <!-- FOOTER                                              -->
-        <!-- ═══════════════════════════════════════════════════ -->
+        <!-- Bunn -->
         <Grid Grid.Row="2" Margin="0,10,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>

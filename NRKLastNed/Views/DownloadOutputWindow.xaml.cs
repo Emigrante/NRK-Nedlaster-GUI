@@ -23,7 +23,7 @@ namespace NRKLastNed.Views
         private readonly ConcurrentQueue<string> _pendingLines = new();
         private int _isFlushScheduled = 0;
 
-        // Mellomlagring av sist viste verdier for å unngå unødvendige UI-oppdateringer og streng-allokeringer
+        // Sist viste verdier, så vi slipper å oppdatere UI når ingenting er endret
         private string _lastStatus = "";
         private int _lastDownloadWhole = -1;
         private int _lastProcessingWhole = -1;
@@ -35,7 +35,7 @@ namespace NRKLastNed.Views
         {
             InitializeComponent();
 
-            // Deaktiver Undo-stakken i TextBox for å forhindre at gamle logglinjer blir liggende i RAM
+            // Ellers blir gamle logglinjer liggende i undo-stakken
             txtOutput.IsUndoEnabled = false;
             txtOutput.UndoLimit = 0;
 
@@ -65,8 +65,7 @@ namespace NRKLastNed.Views
         }
 
         /// <summary>
-        /// Legger til en linje i terminal-loggen. Trådsikker og samler opp linjer (batching)
-        /// for minimalt minne- og CPU-forbruk.
+        /// Legger til en linje i loggen. Trådsikker; linjene samles opp og skrives i én UI-oppdatering.
         /// </summary>
         public void AppendLine(string line)
         {
@@ -94,8 +93,7 @@ namespace NRKLastNed.Views
             if (sb.Length == 0)
                 return;
 
-            // Sjekk lengden via vår egen teller i stedet for txtOutput.Text.Length
-            // (unngår at WPF må serialisere hele TextBox-innholdet til en ny streng på hver linje)
+            // Egen teller, txtOutput.Text.Length bygger hele strengen på nytt hver gang
             if (_currentLogLength + sb.Length > MaxLogLength)
             {
                 string currentText = txtOutput.Text;
@@ -123,8 +121,7 @@ namespace NRKLastNed.Views
             txtOutput.AppendText(textToAppend);
             _currentLogLength += textToAppend.Length;
 
-            // ScrollToEnd() tvinger frem en synkron layout-beregning i WPF.
-            // Kjør den kun når vinduet faktisk er synlig på skjermen.
+            // ScrollToEnd tvinger frem layout, så bare når vinduet vises
             if (IsVisible)
             {
                 txtOutput.ScrollToEnd();
@@ -206,7 +203,7 @@ namespace NRKLastNed.Views
                     txtCurrentStatus.Text = status;
                 }
 
-                // 1. Nedlastingsfremdrift
+                // Nedlasting
                 double dClamped = Math.Clamp(downloadPercent, 0, 100);
                 int dWhole = (int)Math.Round(dClamped);
                 if (dWhole != _lastDownloadWhole)
@@ -234,7 +231,7 @@ namespace NRKLastNed.Views
                     }
                 }
 
-                // 2. Prosesserings-/rekodingsfremdrift
+                // Rekoding/klargjøring
                 double pClamped = Math.Clamp(processingPercent, 0, 100);
                 int pWhole = (int)Math.Round(pClamped);
                 if (pWhole >= 100)
@@ -277,7 +274,7 @@ namespace NRKLastNed.Views
                     }
                 }
 
-                // 3. Total batch-fremdrift
+                // Totalt
                 if (totalCount > 1)
                 {
                     if (pnlTotalProgress.Visibility != Visibility.Visible)
@@ -305,9 +302,6 @@ namespace NRKLastNed.Views
             UpdateStepProgress(status, percent, 0);
         }
 
-        /// <summary>
-        /// Tømmer terminal-loggen og frigjør strengreferanser.
-        /// </summary>
         public void ClearOutput()
         {
             while (_pendingLines.TryDequeue(out _)) { }

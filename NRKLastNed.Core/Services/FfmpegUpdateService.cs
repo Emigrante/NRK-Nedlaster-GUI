@@ -149,7 +149,7 @@ namespace NRKLastNed.Core.Services
                     await responseStream.CopyToAsync(fileStream);
                 }
 
-                // --- SHA-256 SJEKKSUM-KONTROLL ---
+                // Sjekk SHA-256
                 progress.Report("Beregner og verifiserer SHA-256 checksum...");
 
                 string computedSha256;
@@ -218,7 +218,7 @@ namespace NRKLastNed.Core.Services
                     LogService.Log($"FFmpeg lastet ned med SHA-256: {computedSha256} (ingen offisiell checksum-fil funnet for match)", LogLevel.Info);
                 }
 
-                // --- UTPAKKING ---
+                // Pakk ut
                 progress.Report("Pakker ut verifisert arkiv...");
                 if (!Directory.Exists(_toolsPath)) Directory.CreateDirectory(_toolsPath);
 

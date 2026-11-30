@@ -13,7 +13,7 @@ using NRKLastNed.Core.Services;
 
 namespace NRKLastNed.Core.ViewModels
 {
-    public class MainViewModel : INotifyPropertyChanged
+    public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         private AppSettings _settings;
         private YtDlpService _service;
@@ -23,6 +23,17 @@ namespace NRKLastNed.Core.ViewModels
 
         private readonly UpdateService _ytDlpUpdateService;
         private readonly FfmpegUpdateService _ffmpegUpdateService;
+        private readonly IHardwareMonitorService? _hardwareMonitor;
+
+        private double _cpuUsage;
+        private double _gpuUsage;
+        private double? _cpuTemperature;
+        private double? _gpuTemperature;
+        private bool _gpuTemperatureIsEstimate;
+        private ulong _ramUsedBytes;
+        private ulong _ramTotalBytes;
+        private double? _encodeSpeed;
+        private bool _isHardwareEncoding;
 
         private string _inputUrl = "";
         private ObservableCollection<DownloadItem> _downloadItems = new ObservableCollection<DownloadItem>();
@@ -58,9 +69,193 @@ namespace NRKLastNed.Core.ViewModels
             set { _updateTooltipText = value; OnPropertyChanged(); }
         }
 
+        public double CpuUsage
+        {
+            get => _cpuUsage;
+            private set
+            {
+                if (Math.Abs(_cpuUsage - value) > 0.05)
+                {
+                    _cpuUsage = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public double GpuUsage
+        {
+            get => _gpuUsage;
+            private set
+            {
+                if (Math.Abs(_gpuUsage - value) > 0.05)
+                {
+                    _gpuUsage = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public double? CpuTemperature
+        {
+            get => _cpuTemperature;
+            private set
+            {
+                if (_cpuTemperature == value) return;
+                _cpuTemperature = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CpuTemperatureText));
+            }
+        }
+
+        public double? GpuTemperature
+        {
+            get => _gpuTemperature;
+            private set
+            {
+                if (_gpuTemperature == value) return;
+                _gpuTemperature = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(GpuTemperatureText));
+            }
+        }
+
+        public bool GpuTemperatureIsEstimate
+        {
+            get => _gpuTemperatureIsEstimate;
+            private set
+            {
+                if (_gpuTemperatureIsEstimate == value) return;
+                _gpuTemperatureIsEstimate = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(GpuTemperatureText));
+                OnPropertyChanged(nameof(GpuMeterTooltip));
+            }
+        }
+
+        public string CpuTemperatureText => CpuTemperature is double t ? $"{t:0} °C" : "";
+        // ≈ = brikketemperatur (integrert GPU uten egen sensor)
+        public string GpuTemperatureText => GpuTemperature is double t ? $"{(GpuTemperatureIsEstimate ? "≈" : "")}{t:0} °C" : "";
+
+        public double RamUsedPercent => _ramTotalBytes > 0 ? _ramUsedBytes * 100.0 / _ramTotalBytes : 0.0;
+
+        public string RamText => _ramTotalBytes > 0
+            ? $"{FormatGb(_ramUsedBytes)} / {FormatGb(_ramTotalBytes)} GB brukt · {FormatGb(_ramTotalBytes - _ramUsedBytes)} GB ledig"
+            : "";
+
+        // Styrer fargen på RAM-stolpen
+        public string RamLoadLevel => RamUsedPercent switch
+        {
+            >= 90 => "Critical",
+            >= 75 => "High",
+            _ => "Normal"
+        };
+
+        private static string FormatGb(ulong bytes) =>
+            (bytes / (1024.0 * 1024 * 1024)).ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("nb-NO"));
+
+        private void SetMemory(ulong used, ulong total)
+        {
+            // Ikke tegn på nytt for småendringer
+            const ulong threshold = 10UL * 1024 * 1024;
+            ulong diff = used > _ramUsedBytes ? used - _ramUsedBytes : _ramUsedBytes - used;
+            if (total == _ramTotalBytes && diff < threshold) return;
+
+            _ramUsedBytes = used;
+            _ramTotalBytes = total;
+            OnPropertyChanged(nameof(RamUsedPercent));
+            OnPropertyChanged(nameof(RamText));
+            OnPropertyChanged(nameof(RamLoadLevel));
+        }
+
+        /// <summary>
+        /// Rekodingshastighet (ganger sanntid) mens FFmpeg koder, ellers null.
+        /// </summary>
+        public double? EncodeSpeed
+        {
+            get => _encodeSpeed;
+            private set
+            {
+                if (_encodeSpeed == value) return;
+                _encodeSpeed = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(GpuSpeedText));
+                OnPropertyChanged(nameof(CpuSpeedText));
+            }
+        }
+
+        public bool IsHardwareEncoding
+        {
+            get => _isHardwareEncoding;
+            private set
+            {
+                if (_isHardwareEncoding == value) return;
+                _isHardwareEncoding = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(GpuSpeedText));
+                OnPropertyChanged(nameof(CpuSpeedText));
+            }
+        }
+
+        // Hastighet vises på måleren til den enheten som faktisk koder
+        public string GpuSpeedText => EncodeSpeed is double s && IsHardwareEncoding ? FormatSpeed(s) : "";
+        public string CpuSpeedText => EncodeSpeed is double s && !IsHardwareEncoding ? FormatSpeed(s) : "";
+
+        private static string FormatSpeed(double speed) =>
+            speed >= 10 ? $"x{speed:0}" : $"x{speed.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}";
+
+        public string GpuUsageLevel
+        {
+            get => GpuUsageLevels.Normalize(_settings.GpuUsageLevel);
+            set
+            {
+                string normalized = GpuUsageLevels.Normalize(value);
+                if (_settings.GpuUsageLevel == normalized) return;
+                _settings.GpuUsageLevel = normalized;
+                AppSettings.Save(_settings);
+                LogService.Log($"GPU-bruk satt til {GpuUsageLevels.Description(normalized)}", LogLevel.Info, _settings);
+                RaiseGpuUsageLevelChanged();
+            }
+        }
+
+        public bool IsGpuLevelLow => GpuUsageLevel == GpuUsageLevels.Low;
+        public bool IsGpuLevelMedium => GpuUsageLevel == GpuUsageLevels.Medium;
+        public bool IsGpuLevelHigh => GpuUsageLevel == GpuUsageLevels.High;
+
+        public string GpuMeterLabel => $"GPU · {GpuUsageLevels.DisplayName(GpuUsageLevel)}";
+
+        public string GpuMeterTooltip =>
+            $"GPU-bruk ved rekoding: {GpuUsageLevels.Description(GpuUsageLevel)}\n" +
+            "Klikk for å velge Lav / Middels / Høy.\n" +
+            "Under rekoding vises hastigheten (f.eks. x8 = åtte ganger sanntid).\n" +
+            "Endringen gjelder fra neste rekoding." +
+            (GpuTemperatureIsEstimate
+                ? "\n\n≈ Integrert GPU har ingen egen temperatursensor; viser brikketemperaturen (delt med CPU)."
+                : "");
+
+        public ICommand SetGpuUsageLevelCommand { get; }
+
+        private void RaiseGpuUsageLevelChanged()
+        {
+            OnPropertyChanged(nameof(GpuUsageLevel));
+            OnPropertyChanged(nameof(IsGpuLevelLow));
+            OnPropertyChanged(nameof(IsGpuLevelMedium));
+            OnPropertyChanged(nameof(IsGpuLevelHigh));
+            OnPropertyChanged(nameof(GpuMeterLabel));
+            OnPropertyChanged(nameof(GpuMeterTooltip));
+        }
+
+        private void AttachService(YtDlpService service)
+        {
+            service.EncodeSpeedChanged += (s, e) =>
+            {
+                IsHardwareEncoding = e.IsHardware;
+                EncodeSpeed = e.Speed;
+            };
+        }
+
         private readonly PropertyBatcher _progressBatcher = new PropertyBatcher(debounceMs: 50);
 
-        // Events for nedlastingslivssyklus (brukes av View-laget for å styre loggvinduet)
+        // Brukes av hovedvinduet til å styre loggvinduet
         public event EventHandler? DownloadStarted;
         public event EventHandler<(string Title, int CurrentIndex, int TotalCount)>? DownloadItemStarted;
         public event EventHandler<(string status, double percent)>? DownloadItemProgress;
@@ -74,6 +269,7 @@ namespace NRKLastNed.Core.ViewModels
             _dialogService = dialogService;
             _settings = AppSettings.Load();
             _service = new YtDlpService(_settings, _platform);
+            AttachService(_service);
             _appUpdateService = new AppUpdateService(_platform, _dialogService);
             _ytDlpUpdateService = new UpdateService(_platform);
             _ffmpegUpdateService = new FfmpegUpdateService(_platform);
@@ -88,12 +284,28 @@ namespace NRKLastNed.Core.ViewModels
             RemoveFinishedCommand = new RelayCommand((o) => RemoveFinishedItems(), (o) => !IsDownloading && !IsAnalyzing);
             OpenFolderCommand = new RelayCommand((o) => OpenDownloadFolder());
             ApplyUpdateCommand = new AsyncRelayCommand(async (o) => await ApplyPendingUpdateAsync());
+            SetGpuUsageLevelCommand = new RelayCommand((o) => { if (o is string level) GpuUsageLevel = level; });
 
             LogService.Log("Applikasjon startet", LogLevel.Info, _settings);
 
-            // Forhåndsvarm GPU/FFmpeg-deteksjon i bakgrunnen ved oppstart slik at rekoding starter umiddelbart etter nedlasting
+            // Kjør GPU-deteksjonen tidlig så rekodingen ikke må vente på den
             _ = HardwareEncoderService.GetCapabilitiesAsync(_platform.GetToolPath("ffmpeg"));
             _ = CheckAppUpdateSilentAsync();
+
+            if (OperatingSystem.IsWindows())
+            {
+                _hardwareMonitor = new HardwareMonitorService(intervalMs: 2000);
+                _hardwareMonitor.ValuesUpdated += (s, e) =>
+                {
+                    CpuUsage = e.CpuUsage;
+                    GpuUsage = e.GpuUsage;
+                    CpuTemperature = e.CpuTemperature;
+                    GpuTemperatureIsEstimate = e.GpuTemperatureIsEstimate;
+                    GpuTemperature = e.GpuTemperature;
+                    SetMemory(e.RamUsedBytes, e.RamTotalBytes);
+                };
+                _hardwareMonitor.Start();
+            }
         }
 
         public AppSettings Settings => _settings;
@@ -249,6 +461,8 @@ namespace NRKLastNed.Core.ViewModels
         {
             _settings = AppSettings.Load();
             _service = new YtDlpService(_settings, _platform);
+            AttachService(_service);
+            RaiseGpuUsageLevelChanged();
             LogService.Log("Innstillinger oppdatert", LogLevel.Info, _settings);
             _ = HardwareEncoderService.GetCapabilitiesAsync(_platform.GetToolPath("ffmpeg"));
             _ = CheckAppUpdateSilentAsync();
@@ -608,6 +822,13 @@ namespace NRKLastNed.Core.ViewModels
 
                 DownloadCompleted?.Invoke(this, EventArgs.Empty);
             }
+        }
+
+        public void Dispose()
+        {
+            _hardwareMonitor?.Dispose();
+            _analysisCts?.Dispose();
+            _cts?.Dispose();
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;

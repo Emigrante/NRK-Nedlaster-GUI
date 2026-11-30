@@ -38,6 +38,12 @@ namespace NRKLastNed.Core.Services
         private bool _hasLoggedMerger = false;
         private string _lastObservedSpeed = "";
 
+        /// <summary>
+        /// Rekodingshastighet (ganger sanntid) og om GPU brukes.
+        /// Speed = null når rekodingen er ferdig.
+        /// </summary>
+        public event EventHandler<(double? Speed, bool IsHardware)>? EncodeSpeedChanged;
+
         public YtDlpService(AppSettings? settings = null, IPlatformService? platform = null)
         {
             _settings = settings ?? AppSettings.Load();
@@ -151,7 +157,7 @@ namespace NRKLastNed.Core.Services
                                     {
                                         var root = doc.RootElement;
 
-                                        // Hent totalt antall direkte fra JSON-strømmen hvis tilgjengelig, og avbryt ekstra-prosessen
+                                        // Har vi totalen fra JSON-en, trengs ikke ekstraprosessen lenger
                                         if (knownTotalCount == null)
                                         {
                                             if (root.TryGetProperty("playlist_count", out var pcProp) && pcProp.TryGetInt32(out int pc) && pc > 0)
@@ -225,7 +231,7 @@ namespace NRKLastNed.Core.Services
                         await Task.WhenAll(outputReadingTask, errorReadingTask).ConfigureAwait(false);
                         await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
 
-                        // Hovedprosessen er ferdig – avbryt bakgrunnssjekken hvis den fortsatt kjører, så vi ikke venter unødvendig
+                        // Hovedprosessen er ferdig, ingen grunn til å vente på bakgrunnssjekken
                         totalCountCts.Cancel();
 
                         if (process.ExitCode != 0 && items.Count == 0)
@@ -376,7 +382,7 @@ namespace NRKLastNed.Core.Services
             int? seasonNum = root.TryGetProperty("season_number", out var snProp) && snProp.TryGetInt32(out int sVal) ? sVal : null;
             int? episodeNum = root.TryGetProperty("episode_number", out var enProp) && enProp.TryGetInt32(out int eVal) ? eVal : null;
 
-            // Fallback for sesong og episode med forhåndskompilerte GeneratedRegex (null ekstra allokering)
+            // Mangler sesong/episode i metadata, prøv tittelen
             if (!seasonNum.HasValue || !episodeNum.HasValue)
             {
                 var seMatch = ShortSeasonEpisodeRegex().Match(rawTitle);
@@ -784,10 +790,11 @@ namespace NRKLastNed.Core.Services
             var activeSettings = AppSettings.Load();
             _settings.DownloadLogLevel = activeSettings.DownloadLogLevel;
             _settings.UseHardwareAcceleration = activeSettings.UseHardwareAcceleration;
+            _settings.GpuUsageLevel = activeSettings.GpuUsageLevel;
 
             bool shouldReencode = item.IsTelevision && VideoCodecs.IsReencoding(item.SelectedCodec);
 
-            // Hvis vi skal rekode, sørg for at GPU-deteksjon allerede kjører i bakgrunnen MENS vi laster ned!
+            // Start GPU-deteksjonen nå, så er den klar når nedlastingen er ferdig
             if (shouldReencode)
             {
                 _ = HardwareEncoderService.GetCapabilitiesAsync(_ffmpegPath);
@@ -826,7 +833,7 @@ namespace NRKLastNed.Core.Services
                 StandardOutputEncoding = System.Text.Encoding.UTF8
             };
 
-            // 8 samtidige fragmenter gir merkbart raskere HLS-nedlasting og ferdigstillelse fra NRK
+            // 8 fragmenter samtidig gir merkbart raskere nedlasting fra NRK
             startInfo.ArgumentList.Add("-N");
             startInfo.ArgumentList.Add("8");
             startInfo.ArgumentList.Add("-o");
@@ -834,8 +841,7 @@ namespace NRKLastNed.Core.Services
 
             if (item.IsTelevision)
             {
-                // VIKTIG OPTIMALISERING: --merge-output-format mkv gjør at yt-dlp fletter direkte til .mkv
-                // i stedet for først å kjøre FixupM3u8 + flette til .mp4 + deretter kjøre VideoRemuxer til .mkv!
+                // Flett rett til .mkv, ellers kjører yt-dlp FixupM3u8 + mp4-fletting + remux i tillegg
                 startInfo.ArgumentList.Add("--merge-output-format");
                 startInfo.ArgumentList.Add("mkv");
                 startInfo.ArgumentList.Add("--remux-video");
@@ -1072,6 +1078,14 @@ namespace NRKLastNed.Core.Services
                     startInfo.ArgumentList.Add(arg);
             }
 
+            // Lav/Middels: strup innlesingen så GPU-en ikke går for fullt
+            double? maxSpeed = encoderInfo.IsHardwareAccelerated ? GpuUsageLevels.MaxSpeed(_settings.GpuUsageLevel) : null;
+            if (maxSpeed is double readRate)
+            {
+                startInfo.ArgumentList.Add("-readrate");
+                startInfo.ArgumentList.Add(readRate.ToString(CultureInfo.InvariantCulture));
+            }
+
             foreach (var arg in new[] { "-i", inputFile, "-map", "0", "-c", "copy" })
                 startInfo.ArgumentList.Add(arg);
 
@@ -1084,7 +1098,7 @@ namespace NRKLastNed.Core.Services
             LogService.Log($"Kommando: ffmpeg {string.Join(" ", startInfo.ArgumentList)}", LogLevel.Debug, _settings);
 
             string hwInfo = encoderInfo.IsHardwareAccelerated
-                ? $"maskinvareakselerasjon ({encoderInfo.DisplayName})"
+                ? $"maskinvareakselerasjon ({encoderInfo.DisplayName}, GPU-bruk {GpuUsageLevels.Description(_settings.GpuUsageLevel)})"
                 : $"prosessor ({encoderInfo.DisplayName})";
             progressText.Report($"Koder til {codecName} ({encoderInfo.DisplayName})...");
             progressPercent.Report(DownloadShareWhenReencoding);
@@ -1123,7 +1137,6 @@ namespace NRKLastNed.Core.Services
                     }
                 };
 
-                // Bruker ReadOnlySpan<char> for å unngå tusenvis av streng-allokeringer under rekoding
                 process.OutputDataReceived += (sender, e) =>
                 {
                     if (string.IsNullOrEmpty(e.Data)) return;
@@ -1137,6 +1150,9 @@ namespace NRKLastNed.Core.Services
                         {
                             speed = valSpan.ToString();
                             lastStableSpeed = speed;
+
+                            if (double.TryParse(valSpan.TrimEnd('x'), NumberStyles.Float, CultureInfo.InvariantCulture, out double speedValue))
+                                EncodeSpeedChanged?.Invoke(this, (speedValue, encoderInfo.IsHardwareAccelerated));
                         }
                     }
                     else if (durationSeconds > 0 && lineSpan.StartsWith("out_time_us=", StringComparison.Ordinal))
@@ -1169,10 +1185,17 @@ namespace NRKLastNed.Core.Services
 
                 using (token.Register(() => { try { if (!process.HasExited) process.Kill(true); } catch { } }))
                 {
-                    process.Start();
-                    process.BeginOutputReadLine();
-                    process.BeginErrorReadLine();
-                    await process.WaitForExitAsync(token).ConfigureAwait(false);
+                    try
+                    {
+                        process.Start();
+                        process.BeginOutputReadLine();
+                        process.BeginErrorReadLine();
+                        await process.WaitForExitAsync(token).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        EncodeSpeedChanged?.Invoke(this, (null, encoderInfo.IsHardwareAccelerated));
+                    }
                 }
 
                 if (token.IsCancellationRequested)
@@ -1222,7 +1245,7 @@ namespace NRKLastNed.Core.Services
         }
 
         /// <summary>
-        /// Skalerer 0-100 inn i et delintervall av totalfremdriften, uten ekstra dispatch.
+        /// Skalerer 0-100 inn i en del av totalfremdriften.
         /// </summary>
         private sealed class ScaledProgress : IProgress<double>
         {
@@ -1242,7 +1265,6 @@ namespace NRKLastNed.Core.Services
 
         internal void DetectMediaFile(string line)
         {
-            // Sjekker direkte med OrdinalIgnoreCase uten å allokere en ny lowerLine-streng for hver eneste linje
             if (!line.Contains("Destination:", StringComparison.OrdinalIgnoreCase))
                 return;
 
@@ -1283,7 +1305,7 @@ namespace NRKLastNed.Core.Services
                     int currentWhole = (int)Math.Floor(calculatedPercent);
                     int lastWhole = _lastLoggedPercent >= 0 ? (int)Math.Floor(_lastLoggedPercent) : -1;
 
-                    // Rapporterer kun til UI når heltallsprosenten faktisk endrer seg (sparer hundrevis av UI-kall/allokeringer)
+                    // Bare rapporter når heltallsprosenten endrer seg
                     if (currentWhole != lastWhole || rawPercent >= 100)
                     {
                         downloadStepProgress?.Report(calculatedPercent);

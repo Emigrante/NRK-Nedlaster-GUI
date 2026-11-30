@@ -490,26 +490,6 @@ ehthumbs.db
 ehthumbs_vista.db
 $RECYCLE.BIN/
 
-# AI-assistent instruksjoner, verktøy og logger (kun lokalt/internt bruk)
-AGENTS.md
-GEMINI.md
-CLAUDE.md
-copilot-instructions.md
-.agents/
-.gemini/
-.claude/
-.cursor/
-.cursorrules
-.windsurf/
-.windsurfrules
-.copilot/
-.aider*
-.cline/
-.roomodes
-.system_generated/
-*.prompt.md
-
-
 # Release notes (publiseres kun på GitHub Releases, ikke i repoet)
 RELEASE_NOTES*.md
 release_notes*.md

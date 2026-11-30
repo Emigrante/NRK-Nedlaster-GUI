@@ -5,7 +5,7 @@
     <Application.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
         
-        <!-- Standard farger (Startverdier) -->
+        <!-- Standardfarger, overstyres av ThemeService -->
         <SolidColorBrush x:Key="BgDark" Color="#202020"/>
         <SolidColorBrush x:Key="BgLight" Color="#2D2D2D"/>
         <SolidColorBrush x:Key="BgInput" Color="#333333"/>
@@ -18,7 +18,7 @@
         <SolidColorBrush x:Key="SelectionBg" Color="#1A3A5C"/>
         <SolidColorBrush x:Key="HoverBg" Color="#2A2A2A"/>
 
-        <!-- PILKNAPP STIL -->
+        <!-- Pilknapp -->
         <ControlTemplate x:Key="ComboBoxToggleButton" TargetType="ToggleButton">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -47,7 +47,7 @@
             </ControlTemplate.Triggers>
         </ControlTemplate>
 
-        <!-- COMBOBOX STIL -->
+        <!-- ComboBox -->
         <Style TargetType="ComboBox">
             <Setter Property="Foreground" Value="{DynamicResource TextColor}"/>
             <Setter Property="Background" Value="{DynamicResource BgLight}"/>
@@ -97,7 +97,7 @@
             </Style.Triggers>
         </Style>
 
-        <!-- COMBOBOX ITEM STIL -->
+        <!-- ComboBoxItem -->
         <Style TargetType="ComboBoxItem">
             <Setter Property="Background" Value="{DynamicResource BgLight}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextColor}"/>
@@ -123,7 +123,7 @@
             </Setter>
         </Style>
 
-        <!-- KNAPPESTIL -->
+        <!-- Knapper -->
         <Style TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource AccentColor}"/>
             <Setter Property="Foreground" Value="{DynamicResource ButtonText}"/>
@@ -155,7 +155,7 @@
             </Setter>
         </Style>
 
-        <!-- TOOLTIP STIL -->
+        <!-- Tooltip -->
         <Style TargetType="ToolTip">
             <Setter Property="Background" Value="{DynamicResource BgLight}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextColor}"/>
@@ -178,7 +178,7 @@
             </Setter>
         </Style>
 
-        <!-- MENYKNAPPER -->
+        <!-- Menyknapper -->
         <Style x:Key="MenuButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Background" Value="{DynamicResource BgLight}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextColor}"/>
@@ -189,7 +189,7 @@
             </Style.Triggers>
         </Style>
 
-        <!-- TEKSTBOKS STIL -->
+        <!-- Tekstboks -->
         <Style TargetType="TextBox">
             <Setter Property="Background" Value="{DynamicResource BgInput}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextColor}"/>

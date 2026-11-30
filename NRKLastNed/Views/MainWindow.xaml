@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:controls="clr-namespace:NRKLastNed.Controls"
         mc:Ignorable="d"
         Title="NRK Nedlaster GUI" Height="680" Width="1200"
         MinHeight="520" MinWidth="900"
@@ -24,9 +25,7 @@
             <RowDefinition Height="40"/>
         </Grid.RowDefinitions>
 
-        <!-- ═══════════════════════════════════════════════════ -->
-        <!-- TOPBAR                                              -->
-        <!-- ═══════════════════════════════════════════════════ -->
+        <!-- Toppfelt -->
         <Border Grid.Row="0" Background="{DynamicResource BgLight}"
                 BorderBrush="{DynamicResource BorderColor}" BorderThickness="0,0,0,1">
             <Grid Margin="16,0">
@@ -105,9 +104,7 @@
             </Grid>
         </Border>
 
-        <!-- ═══════════════════════════════════════════════════ -->
-        <!-- URL-INPUT PANEL                                     -->
-        <!-- ═══════════════════════════════════════════════════ -->
+        <!-- URL-felt -->
         <Border Grid.Row="1" Background="{DynamicResource BgLight}"
                 BorderBrush="{DynamicResource BorderColor}" BorderThickness="0,0,0,1"
                 Padding="16,12">
@@ -147,18 +144,14 @@
             </Grid>
         </Border>
 
-        <!-- ═══════════════════════════════════════════════════ -->
-        <!-- INNHOLDSDEL: liste + sidepanel                      -->
-        <!-- ═══════════════════════════════════════════════════ -->
+        <!-- Liste og sidepanel -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="260"/>
             </Grid.ColumnDefinitions>
 
-            <!-- ──────────────────────────────── -->
-            <!-- VENSTRE: DataGrid                -->
-            <!-- ──────────────────────────────── -->
+            <!-- Venstre: liste -->
             <Grid Grid.Column="0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -186,7 +179,6 @@
                     </Grid>
                 </Border>
 
-                <!-- DataGrid -->
                 <DataGrid Grid.Row="1"
                           ItemsSource="{Binding DownloadItems}"
                           SelectedItem="{Binding SelectedGridItem}"
@@ -216,7 +208,6 @@
                     </DataGrid.ContextMenu>
 
                     <DataGrid.Columns>
-                        <!-- Checkbox -->
                         <DataGridTemplateColumn Width="38">
                             <DataGridTemplateColumn.Header>
                                 <CheckBox x:Name="chkSelectAll" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -231,7 +222,6 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <!-- Sesong/Ep -->
                         <DataGridTextColumn Header="Ep." Binding="{Binding SeasonEpisode}" Width="65" IsReadOnly="True">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
@@ -244,7 +234,6 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <!-- Tittel -->
                         <DataGridTextColumn Header="Tittel" Binding="{Binding Title}" Width="*" IsReadOnly="True">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
@@ -256,7 +245,6 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <!-- Oppløsning -->
                         <DataGridTemplateColumn Header="Oppløsning" Width="105">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -268,7 +256,6 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <!-- Lydspråk -->
                         <DataGridTemplateColumn Header="Lydspråk" Width="100">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -280,7 +267,6 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <!-- Kodeks -->
                         <DataGridTemplateColumn Header="Kodeks" Width="130">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -293,7 +279,6 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <!-- Status -->
                         <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="140" IsReadOnly="True">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
@@ -315,7 +300,6 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <!-- Fremdrift -->
                         <DataGridTemplateColumn Header="Fremdrift" Width="160">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -394,9 +378,7 @@
                 </DataGrid>
             </Grid>
 
-            <!-- ──────────────────────────────────── -->
-            <!-- HØYRE: Handlingspanel               -->
-            <!-- ──────────────────────────────────── -->
+            <!-- Høyre: knapper og målere -->
             <Border Grid.Column="1"
                     Background="{DynamicResource BgLight}"
                     BorderBrush="{DynamicResource BorderColor}"
@@ -410,7 +392,6 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- Seksjonstekst -->
                     <TextBlock Grid.Row="0" Text="HANDLINGER"
                                FontSize="10" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextMuted}"
@@ -446,11 +427,106 @@
                             Margin="0,0,0,16"
                             ToolTip="Åpne live-loggvindu som viser prosessoutput under nedlasting"/>
 
-                    <!-- Separatorlinje -->
                     <Rectangle Grid.Row="3" Fill="{DynamicResource BorderColor}" Height="1"
                                VerticalAlignment="Top"/>
 
-                    <!-- Total fremdrift (bunn) -->
+                    <!-- CPU/GPU/RAM -->
+                    <Viewbox Grid.Row="3" Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Center" Margin="0,12,0,12">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="SYSTEMRESSURSER" FontSize="10" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextMuted}" Margin="0,0,0,8"
+                                       HorizontalAlignment="Center"/>
+                            <Grid HorizontalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <controls:AnalogSpeedometer Grid.Column="0"
+                                                            Label="CPU"
+                                                            Value="{Binding CpuUsage}"
+                                                            SpeedText="{Binding CpuSpeedText}"
+                                                            TemperatureText="{Binding CpuTemperatureText}"
+                                                            Margin="0,0,8,0"/>
+                                <!-- Klikk for å velge GPU-bruk -->
+                                <controls:AnalogSpeedometer x:Name="gpuMeter"
+                                                            Grid.Column="1"
+                                                            Label="{Binding GpuMeterLabel}"
+                                                            Value="{Binding GpuUsage}"
+                                                            SpeedText="{Binding GpuSpeedText}"
+                                                            TemperatureText="{Binding GpuTemperatureText}"
+                                                            ToolTip="{Binding GpuMeterTooltip}"
+                                                            Cursor="Hand"
+                                                            MouseLeftButtonUp="GpuMeter_MouseLeftButtonUp">
+                                    <controls:AnalogSpeedometer.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Lav (maks x3)" IsCheckable="False"
+                                                      IsChecked="{Binding IsGpuLevelLow, Mode=OneWay}"
+                                                      Command="{Binding SetGpuUsageLevelCommand}" CommandParameter="Low"/>
+                                            <MenuItem Header="Middels (maks x8)" IsCheckable="False"
+                                                      IsChecked="{Binding IsGpuLevelMedium, Mode=OneWay}"
+                                                      Command="{Binding SetGpuUsageLevelCommand}" CommandParameter="Medium"/>
+                                            <MenuItem Header="Høy (ubegrenset)" IsCheckable="False"
+                                                      IsChecked="{Binding IsGpuLevelHigh, Mode=OneWay}"
+                                                      Command="{Binding SetGpuUsageLevelCommand}" CommandParameter="High"/>
+                                        </ContextMenu>
+                                    </controls:AnalogSpeedometer.ContextMenu>
+                                </controls:AnalogSpeedometer>
+                            </Grid>
+
+                            <Border Background="{DynamicResource BgLight}"
+                                    BorderBrush="{DynamicResource BorderColor}"
+                                    BorderThickness="1" CornerRadius="6"
+                                    Padding="8,5,8,6" Margin="0,8,0,0"
+                                    ToolTip="{Binding RamText}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock Text="RAM" FontWeight="Bold" FontSize="11"
+                                                   Foreground="{DynamicResource TextColor}"/>
+                                        <TextBlock Text="{Binding RamUsedPercent, StringFormat={}{0:F0}%}"
+                                                   FontWeight="Bold" FontSize="11"
+                                                   HorizontalAlignment="Right">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#2ECC71"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding RamLoadLevel}" Value="High">
+                                                            <Setter Property="Foreground" Value="#F1C40F"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding RamLoadLevel}" Value="Critical">
+                                                            <Setter Property="Foreground" Value="#E74C3C"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                    <ProgressBar Value="{Binding RamUsedPercent, Mode=OneWay}"
+                                                 Maximum="100" Height="8"
+                                                 Background="{DynamicResource BorderColor}"
+                                                 BorderThickness="0">
+                                        <ProgressBar.Style>
+                                            <Style TargetType="ProgressBar">
+                                                <Setter Property="Foreground" Value="#2ECC71"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding RamLoadLevel}" Value="High">
+                                                        <Setter Property="Foreground" Value="#F1C40F"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding RamLoadLevel}" Value="Critical">
+                                                        <Setter Property="Foreground" Value="#E74C3C"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ProgressBar.Style>
+                                    </ProgressBar>
+                                    <TextBlock Text="{Binding RamText}" FontSize="9"
+                                               Foreground="{DynamicResource TextMuted}"
+                                               HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Viewbox>
+
+                    <!-- Total fremdrift -->
                     <StackPanel Grid.Row="4" Margin="0,12,0,0">
                         <TextBlock Text="TOTAL FREMDRIFT" FontSize="10" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextMuted}" Margin="0,0,0,6"/>
@@ -472,9 +548,7 @@
             </Border>
         </Grid>
 
-        <!-- ═══════════════════════════════════════════════════ -->
-        <!-- STATUSBAR                                           -->
-        <!-- ═══════════════════════════════════════════════════ -->
+        <!-- Statuslinje -->
         <Border Grid.Row="3" Background="{DynamicResource BgInput}"
                 BorderBrush="{DynamicResource BorderColor}" BorderThickness="0,1,0,0">
             <Grid Margin="16,0">

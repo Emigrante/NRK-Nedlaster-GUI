@@ -5,9 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Platforms>AnyCPU;x64</Platforms>
-    <Version>1.51</Version>
-    <AssemblyVersion>1.51</AssemblyVersion>
-    <FileVersion>1.51</FileVersion>
+    <Version>1.52</Version>
+    <AssemblyVersion>1.52</AssemblyVersion>
+    <FileVersion>1.52</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>
