@@ -17,6 +17,7 @@ namespace NRKLastNed.Views
         private const int TrimTargetLength = 20_000;
 
         private bool _forceClose = false;
+        private bool _hasBeenPositioned = false;
         private int _currentLogLength = 0;
 
         // Kø og flagg for å samle opp logglinjer i én felles UI-oppdatering
@@ -47,6 +48,7 @@ namespace NRKLastNed.Views
                 chkAutoOpen.IsChecked = settings.AutoOpenDownloadLog;
                 chkAutoClose.IsChecked = settings.AutoCloseDownloadLog;
                 chkDebugLog.IsChecked = settings.IsDebugDownloadLog;
+                SetLogExpanded(settings.IsDownloadLogExpanded);
             }
             catch
             {
@@ -58,7 +60,7 @@ namespace NRKLastNed.Views
         private void OnWindowIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
             // Hvis vinduet nettopp ble synlig igjen, scroll til bunnen av loggen
-            if (IsVisible && _currentLogLength > 0)
+            if (IsVisible && _currentLogLength > 0 && pnlLog.Visibility == Visibility.Visible)
             {
                 txtOutput.ScrollToEnd();
             }
@@ -121,8 +123,8 @@ namespace NRKLastNed.Views
             txtOutput.AppendText(textToAppend);
             _currentLogLength += textToAppend.Length;
 
-            // ScrollToEnd tvinger frem layout, så bare når vinduet vises
-            if (IsVisible)
+            // ScrollToEnd tvinger frem layout, så bare når loggen faktisk vises
+            if (IsVisible && pnlLog.Visibility == Visibility.Visible)
             {
                 txtOutput.ScrollToEnd();
             }
@@ -141,9 +143,9 @@ namespace NRKLastNed.Views
         {
             Dispatcher.BeginInvoke(() =>
             {
-                lblCurrentItemHeader.Text = (totalCount > 1 && currentIndex > 0)
-                    ? $"AKTIV FIL SOM BEARBEIDES (Fil {currentIndex}/{totalCount}):"
-                    : "AKTIV FIL SOM BEARBEIDES:";
+                bool showCounter = totalCount > 1 && currentIndex > 0;
+                lblCurrentItemHeader.Text = showCounter ? $"Fil {currentIndex}/{totalCount}" : "";
+                bdFileCounter.Visibility = showCounter ? Visibility.Visible : Visibility.Collapsed;
 
                 txtCurrentItem.Text = title;
                 txtCurrentStatus.Text = "Starter...";
@@ -213,7 +215,7 @@ namespace NRKLastNed.Views
 
                     if (dWhole >= 100)
                     {
-                        txtDownloadPercent.Text = "100% (Fullført)";
+                        txtDownloadPercent.Text = "Fullført";
                         if (_lastDownloadColorState != 2)
                         {
                             _lastDownloadColorState = 2;
@@ -241,7 +243,7 @@ namespace NRKLastNed.Views
                         _lastProcessingWhole = 100;
                         _lastProcessingColorState = 3;
                         pbProcessingProgress.Value = 100;
-                        txtProcessingPercent.Text = "100% (Fullført)";
+                        txtProcessingPercent.Text = "Fullført";
                         txtProcessingPercent.Foreground = Brushes.LightGreen;
                     }
                 }
@@ -326,13 +328,13 @@ namespace NRKLastNed.Views
                 _lastStatus = "Ferdig";
 
                 pbDownloadProgress.Value = 100;
-                txtDownloadPercent.Text = "100% (Fullført)";
+                txtDownloadPercent.Text = "Fullført";
                 txtDownloadPercent.Foreground = Brushes.LightGreen;
                 _lastDownloadWhole = 100;
                 _lastDownloadColorState = 2;
 
                 pbProcessingProgress.Value = 100;
-                txtProcessingPercent.Text = "100% (Fullført)";
+                txtProcessingPercent.Text = "Fullført";
                 txtProcessingPercent.Foreground = Brushes.LightGreen;
                 _lastProcessingWhole = 100;
                 _lastProcessingColorState = 3;
@@ -372,6 +374,88 @@ namespace NRKLastNed.Views
         private void BtnHide_Click(object sender, RoutedEventArgs e)
         {
             Hide();
+        }
+
+        private void BtnToggleLog_Click(object sender, RoutedEventArgs e)
+        {
+            bool show = pnlLog.Visibility != Visibility.Visible;
+            SetLogExpanded(show);
+
+            if (show && _currentLogLength > 0)
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, txtOutput.ScrollToEnd);
+            }
+
+            try
+            {
+                var settings = AppSettings.Load();
+                settings.IsDownloadLogExpanded = show;
+                AppSettings.Save(settings);
+            }
+            catch
+            {
+            }
+        }
+
+        private void SetLogExpanded(bool expanded)
+        {
+            pnlLog.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            btnToggleLog.Content = expanded ? "▴" : "▾";
+            btnToggleLog.ToolTip = expanded ? "Skjul logg og innstillinger" : "Vis logg og innstillinger";
+        }
+
+        /// <summary>
+        /// Plasserer vinduet nede til venstre for sidepanelet i hovedvinduet første gang det vises,
+        /// slik at det ikke dekker CPU/GPU-målerne. Senere beholdes posisjonen brukeren har valgt.
+        /// </summary>
+        private void Window_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (_hasBeenPositioned)
+                return;
+            _hasBeenPositioned = true;
+
+            const double sidePanelWidth = 260;
+            const double statusBarHeight = 40;
+            const double margin = 16;
+
+            try
+            {
+                if (Owner?.Content is FrameworkElement ownerContent && ownerContent.IsLoaded
+                    && PresentationSource.FromVisual(ownerContent) is PresentationSource source
+                    && source.CompositionTarget != null)
+                {
+                    // Skjermposisjon til hovedvinduets innhold (fungerer også når det er maksimert)
+                    Point topLeftPx = ownerContent.PointToScreen(new Point(0, 0));
+                    Point topLeft = source.CompositionTarget.TransformFromDevice.Transform(topLeftPx);
+
+                    double right = topLeft.X + ownerContent.ActualWidth - sidePanelWidth - margin;
+                    double bottom = topLeft.Y + ownerContent.ActualHeight - statusBarHeight - margin;
+
+                    Left = Math.Max(topLeft.X + margin, right - ActualWidth);
+                    Top = Math.Max(topLeft.Y + margin, bottom - ActualHeight);
+                    return;
+                }
+            }
+            catch
+            {
+                // Faller tilbake til plassering nede til høyre på skjermen
+            }
+
+            Left = SystemParameters.WorkArea.Right - ActualWidth - 24;
+            Top = SystemParameters.WorkArea.Bottom - ActualHeight - 24;
+        }
+
+        /// <summary>
+        /// Holder nederkanten fast når loggen slås av/på, slik at vinduet vokser oppover
+        /// i stedet for å gå ut av skjermen.
+        /// </summary>
+        private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (!_hasBeenPositioned || !e.HeightChanged || e.PreviousSize.Height <= 0)
+                return;
+
+            double newTop = Top - (e.NewSize.Height - e.PreviousSize.Height);
+            Top = Math.Max(SystemParameters.VirtualScreenTop, newTop);
         }
 
         private void ChkAutoOpen_Click(object sender, RoutedEventArgs e)

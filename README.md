@@ -33,14 +33,15 @@ I stedet for å knote med kompliserte kommandolinjeverktøy i terminalen, limer 
   * Under omkoding vises hastigheten som x-faktor (f.eks. `x6.4` = 6,4 ganger avspillingshastighet), med prosent i en mindre linje under.
   * Temperatur på CPU og GPU der Windows gjør den tilgjengelig. På maskiner med integrert grafikk (f.eks. Intel Arc/Iris i bærbare) deler GPU og CPU samme brikke, og GPU-temperaturen vises da som et anslag merket med `≈`.
   * RAM-stolpe som viser hvor mye minne som er brukt og ledig. Stolpen blir gul ved 75 % og rød ved 90 % bruk.
-* **Eget nedlastings- og bearbeidingsvindu**:
-  * Eget live-vindu som åpnes automatisk under nedlasting og bearbeiding.
-  * To separate sanntids framdriftsindikatorer:
+* **Kompakt nedlastingsvindu**:
+  * Lite og slankt live-vindu som åpnes automatisk under nedlasting og bearbeiding.
+  * Plasseres nede i nedlastingslisten, slik at det ikke dekker CPU/GPU-målerne. Kan dras dit du vil via den tynne tittellinjen, og blir liggende der.
+  * To slanke sanntids framdriftslinjer:
     1. **Nedlasting** (0–100%) med live hastighet og ETA.
     2. **Rekoding og klargjøring** (0–100%) med live transkodingsfart (f.eks. `48x`).
-  * Total fremdrift i prosent når flere filer lastes ned (f.eks. `Total fremdrift: 58%`).
-  * Viser aktiv fil og kø-indeks (f.eks. `Fil 2/5`).
-  * Valg for automatisk åpning og automatisk lukking når ferdig, samt mulighet for å skjule vinduet mens jobben fortsetter i bakgrunnen.
+  * Total fremdrift i prosent når flere filer lastes ned (f.eks. `Totalt 58%`), og kø-indeks (f.eks. `Fil 2/5`) i tittellinjen.
+  * Loggen og innstillingene vises og skjules med **▾**-knappen. Vinduet vokser da oppover, og programmet husker om loggen var åpen eller lukket.
+  * Valg for automatisk åpning og automatisk lukking når ferdig. **✕** skjuler vinduet mens jobben fortsetter i bakgrunnen.
 * **Ren og informativ logg (Info vs. Debug)**:
   * **Info-modus** *(standard/anbefalt)*: Viser en folkelig og ryddig oppsummering av tidsbruk, snitthastighet, benyttet GPU og GPU-nivå, og ferdig filnavn.
   * **Debug-modus**: Viser full teknisk utskrift med 10 %-milepæler og detaljer for feilsøking.
@@ -81,7 +82,7 @@ I stedet for å knote med kompliserte kommandolinjeverktøy i terminalen, limer 
    * Velg språk for undertekster (norsk, svensk, dansk).
 6. **Velg GPU-nivå** *(valgfritt)*: Klikk på GPU-måleren og velg Lav, Middels eller Høy.
 7. **Klikk på «START NEDLASTING»**.
-8. **Logg- og bearbeidingsvinduet** åpnes automatisk og viser nedlasting, eventuell maskinvare-omkoding og ferdigstillelse. I hovedvinduet kan du følge hastighet, temperatur og minnebruk underveis.
+8. **Nedlastingsvinduet** åpnes automatisk og viser nedlasting, eventuell maskinvare-omkoding og ferdigstillelse. Klikk **▾** for å se hele loggen. I hovedvinduet kan du samtidig følge hastighet, temperatur og minnebruk.
 
 ---
 

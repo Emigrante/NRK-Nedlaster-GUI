@@ -42,6 +42,9 @@ namespace NRKLastNed.Core.Models
         // Auto-lukk nedlastingslogg naar ferdig
         public bool AutoCloseDownloadLog { get; set; } = false;
 
+        // Om loggdelen i nedlastingsvinduet er utvidet (vist) eller sammenlagt
+        public bool IsDownloadLogExpanded { get; set; } = false;
+
         // Detaljnivaa i nedlastings- og bearbeidingslogg: "Info" (ren oppsummering) eller "Debug" (detaljert prosessutskrift)
         public string DownloadLogLevel { get; set; } = "Info";
 

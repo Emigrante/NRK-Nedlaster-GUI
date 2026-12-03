@@ -1,6 +1,6 @@
 ========================================================================
                           NRK NEDLASTER GUI
-                             Versjon 1.52
+                             Versjon 1.53
 ========================================================================
 
 Velkommen til NRK Nedlaster GUI!
@@ -58,14 +58,21 @@ programmet ta seg av nedlasting, undertekster og eventuell omkoding.
   - RAM-stolpe som viser hvor mye minne som er brukt og ledig. Stolpen
     blir gul ved 75 % og rød ved 90 % bruk.
 
-* Eget nedlastings- og bearbeidingsvindu:
-  - Eget live-vindu som åpnes automatisk under nedlasting.
-  - To separate framdriftsindikatorer:
+* Kompakt nedlastingsvindu:
+  - Lite og slankt live-vindu som åpnes automatisk under nedlasting.
+  - Plasseres nede i nedlastingslisten, slik at det ikke dekker
+    CPU/GPU-målerne. Kan dras dit du vil via den tynne tittellinjen,
+    og blir liggende der.
+  - To slanke framdriftslinjer:
     1. Nedlasting (0–100%) med live hastighet og ETA.
     2. Rekoding og klargjøring (0–100%) med live transkodingsfart (f.eks. 48x).
-  - Total fremdrift i prosent når flere filer lastes ned (f.eks. "58%").
-  - Viser aktiv fil og kø-indeks (f.eks. "Fil 2 av 5").
+  - Total fremdrift i prosent når flere filer lastes ned (f.eks.
+    "Totalt 58%"), og kø-indeks (f.eks. "Fil 2/5") i tittellinjen.
+  - Loggen og innstillingene vises og skjules med pil-knappen (▾).
+    Vinduet vokser da oppover, og programmet husker om loggen var åpen
+    eller lukket.
   - Valg for automatisk åpning og automatisk lukking når ferdig.
+    Krysset (✕) skjuler vinduet mens jobben fortsetter i bakgrunnen.
 
 * Ren og informativ logg (Info vs. Debug):
   - Info-modus (standard/anbefalt): Viser en folkelig og ryddig oppsummering
@@ -132,9 +139,10 @@ programmet ta seg av nedlasting, undertekster og eventuell omkoding.
 
 7. Klikk på "START NEDLASTING".
 
-8. Logg- og bearbeidingsvinduet åpnes automatisk og viser nedlasting,
-   eventuell maskinvare-omkoding og ferdigstillelse. I hovedvinduet kan
-   du følge hastighet, temperatur og minnebruk underveis.
+8. Nedlastingsvinduet åpnes automatisk og viser nedlasting, eventuell
+   maskinvare-omkoding og ferdigstillelse. Klikk pil-knappen (▾) for å
+   se hele loggen. I hovedvinduet kan du samtidig følge hastighet,
+   temperatur og minnebruk.
 
 
 ------------------------------------------------------------------------
