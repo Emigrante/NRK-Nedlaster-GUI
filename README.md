@@ -33,6 +33,7 @@ I stedet for å knote med kompliserte kommandolinjeverktøy i terminalen, limer 
   * Under omkoding vises hastigheten som x-faktor (f.eks. `x6.4` = 6,4 ganger avspillingshastighet), med prosent i en mindre linje under.
   * Temperatur på CPU og GPU der Windows gjør den tilgjengelig. På maskiner med integrert grafikk (f.eks. Intel Arc/Iris i bærbare) deler GPU og CPU samme brikke, og GPU-temperaturen vises da som et anslag merket med `≈`.
   * RAM-stolpe som viser hvor mye minne som er brukt og ledig. Stolpen blir gul ved 75 % og rød ved 90 % bruk.
+  * Lavt ressursforbruk: Systemmålingen pauser automatisk når vinduet er minimert, og FFmpeg-rekoding kjører med lavere prioritet slik at maskinen holder seg responsiv.
 * **Kompakt nedlastingsvindu**:
   * Lite og slankt live-vindu som åpnes automatisk under nedlasting og bearbeiding.
   * Plasseres nede i nedlastingslisten, slik at det ikke dekker CPU/GPU-målerne. Kan dras dit du vil via den tynne tittellinjen, og blir liggende der.
@@ -112,7 +113,7 @@ Disse verktøyene ligger i undermappen `Tools`. Programmet holder disse oppdater
 
 ## ☕ Støtt prosjektet
 
-Liker du NRK Nedlaster og vil støtte videre utvikling? Spander gjerne en kaffe!
+Liker du NRK Nedlaster og vil støtte videre utvikling? Spander gjerne en kaffe! Du finner også en **«Spander en kaffe»**-knapp i toppfeltet og i **Om**-vinduet.
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://www.buymeacoffee.com/emiman)
 

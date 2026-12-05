@@ -57,6 +57,9 @@ programmet ta seg av nedlasting, undertekster og eventuell omkoding.
     anslag merket med "≈".
   - RAM-stolpe som viser hvor mye minne som er brukt og ledig. Stolpen
     blir gul ved 75 % og rød ved 90 % bruk.
+  - Lavt ressursforbruk: Systemmålingen pauser automatisk når vinduet
+    er minimert, og FFmpeg-rekoding kjører med lavere prioritet slik at
+    maskinen holder seg responsiv.
 
 * Kompakt nedlastingsvindu:
   - Lite og slankt live-vindu som åpnes automatisk under nedlasting.
@@ -173,6 +176,15 @@ oppdatert for deg via Innstillinger-menyen.
   - AMD Radeon RX (AMF)
 * Temperaturvisning krever at maskinvaren og driverne rapporterer
   temperatur til Windows. Gjør de ikke det, skjules den bare.
+
+
+------------------------------------------------------------------------
+                            STØTT PROSJEKTET
+------------------------------------------------------------------------
+
+Liker du NRK Nedlaster og vil støtte videre utvikling? Spander gjerne
+en kaffe via "Spander en kaffe"-knappen øverst i programmet / i Om-vinduet,
+eller besøk: https://www.buymeacoffee.com/emiman
 
 
 ------------------------------------------------------------------------
