@@ -5,9 +5,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Platforms>AnyCPU;x64</Platforms>
-    <Version>1.53</Version>
-    <AssemblyVersion>1.53</AssemblyVersion>
-    <FileVersion>1.53</FileVersion>
+    <!-- Lar maskinvaremåleren lese PDH/D3DKMT-data direkte uten allokeringer -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>1.54</Version>
+    <AssemblyVersion>1.54</AssemblyVersion>
+    <FileVersion>1.54</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>

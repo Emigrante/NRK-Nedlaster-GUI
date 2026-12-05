@@ -8,9 +8,11 @@
     <UseWPF>true</UseWPF>
     <ApplicationIcon>NRK.ico</ApplicationIcon>
     <Platforms>x64</Platforms>
-    <Version>1.53</Version>
-    <AssemblyVersion>1.53</AssemblyVersion>
-    <FileVersion>1.53</FileVersion>
+    <Version>1.54</Version>
+    <AssemblyVersion>1.54</AssemblyVersion>
+    <FileVersion>1.54</FileVersion>
+    <!-- Programmet har en liten heap; uten bakgrunns-GC sparer vi en tråd og reservert minne -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>

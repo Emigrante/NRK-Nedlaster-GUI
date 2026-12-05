@@ -30,6 +30,13 @@ namespace NRKLastNed.Views
             _vm.RawOutputReceived += OnRawOutputReceived;
 
             Loaded += MainWindow_Loaded;
+            StateChanged += MainWindow_StateChanged;
+        }
+
+        private void MainWindow_StateChanged(object? sender, EventArgs e)
+        {
+            // Målerne vises ikke når vinduet er minimert, så ingen grunn til å måle (og tegne) dem
+            _vm.SetHardwareMonitoringPaused(WindowState == WindowState.Minimized);
         }
 
         private void MainWindow_Loaded(object sender, RoutedEventArgs e)

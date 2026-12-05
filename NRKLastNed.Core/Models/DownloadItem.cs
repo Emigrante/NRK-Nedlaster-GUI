@@ -114,21 +114,22 @@ namespace NRKLastNed.Core.Models
             set { _progress = value; OnPropertyChanged(); }
         }
 
+        // Språk- og kodeklistene er like for alle elementer, så de deles i stedet for
+        // å lage to nye samlinger per episode (merkbart for sesonger med hundrevis av episoder).
+        // De endres aldri etter oppstart.
+        private static readonly ObservableCollection<string> SharedLanguages = new() { "Norsk", "Svensk", "Dansk", "Engelsk" };
+        private static readonly ObservableCollection<string> SharedCodecs = new(VideoCodecs.All);
+
+        /// <summary>
+        /// Standard oppløsninger når yt-dlp ikke oppgir noen. Delt mellom elementer; skal ikke endres.
+        /// </summary>
+        public static readonly ObservableCollection<string> FallbackResolutions = new() { "best", "1080", "720", "480" };
+
         public DownloadItem()
         {
-            _availableResolutions = new ObservableCollection<string>();
-
-            // Standard sprakliste
-            _availableLanguages = new ObservableCollection<string>
-            {
-                "Norsk",
-                "Svensk",
-                "Dansk",
-                "Engelsk"
-            };
-
-            // Kodek-valg (kun relevant for TV-elementer)
-            _availableCodecs = new ObservableCollection<string>(VideoCodecs.All);
+            _availableResolutions = FallbackResolutions;
+            _availableLanguages = SharedLanguages;
+            _availableCodecs = SharedCodecs;
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;

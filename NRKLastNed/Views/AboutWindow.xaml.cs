@@ -22,6 +22,11 @@ namespace NRKLastNed.Views
             Close();
         }
 
+        private async void BuyMeACoffee_Click(object sender, RoutedEventArgs e)
+        {
+            await NRKLastNed.Core.Services.PlatformService.Instance.OpenUrlAsync(NRKLastNed.Core.Models.SupportLinks.BuyMeACoffeeUrl);
+        }
+
         private void InitializeTelemetry(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
             try
@@ -63,7 +68,7 @@ namespace NRKLastNed.Views
         public static string GetVersionString()
         {
             var version = typeof(AboutWindow).Assembly.GetName().Version;
-            return version != null ? $"v{version.Major}.{version.Minor}" : "v1.53";
+            return version != null ? $"v{version.Major}.{version.Minor}" : "v1.54";
         }
 
         public static string GetReleaseDateString()

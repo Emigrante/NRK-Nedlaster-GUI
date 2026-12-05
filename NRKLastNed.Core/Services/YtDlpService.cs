@@ -578,7 +578,7 @@ namespace NRKLastNed.Core.Services
             }
             else
             {
-                item.AvailableResolutions = new System.Collections.ObjectModel.ObservableCollection<string> { "best", "1080", "720", "480" };
+                item.AvailableResolutions = DownloadItem.FallbackResolutions;
                 item.SelectedResolution = "best";
             }
 
@@ -1188,6 +1188,11 @@ namespace NRKLastNed.Core.Services
                     try
                     {
                         process.Start();
+
+                        // Rekoding kan bruke alle kjerner i lang tid. Lavere prioritet holder resten av
+                        // maskinen responsiv, uten å gjøre kodingen tregere når maskinen ellers er ledig.
+                        try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
+
                         process.BeginOutputReadLine();
                         process.BeginErrorReadLine();
                         await process.WaitForExitAsync(token).ConfigureAwait(false);

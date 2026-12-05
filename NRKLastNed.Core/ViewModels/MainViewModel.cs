@@ -253,7 +253,8 @@ namespace NRKLastNed.Core.ViewModels
             };
         }
 
-        private readonly PropertyBatcher _progressBatcher = new PropertyBatcher(debounceMs: 50);
+        // UI-tråden, så målingene fra bakgrunnstråden kan legges inn i én operasjon
+        private readonly SynchronizationContext? _uiContext;
 
         // Brukes av hovedvinduet til å styre loggvinduet
         public event EventHandler? DownloadStarted;
@@ -275,8 +276,7 @@ namespace NRKLastNed.Core.ViewModels
             _ffmpegUpdateService = new FfmpegUpdateService(_platform);
 
             DownloadItems = new SuspendableObservableCollection<DownloadItem>();
-
-            _progressBatcher.PropertyChanged += (s, e) => { if (e.PropertyName != null) OnPropertyChanged(e.PropertyName); };
+            _uiContext = SynchronizationContext.Current;
 
             AddCommand = new AsyncRelayCommand(async (o) => await AddAndAnalyzeAsync(), (o) => !IsDownloading && !IsAnalyzing);
             DownloadCommand = new AsyncRelayCommand(async (o) => await ToggleDownloadAsync());
@@ -285,27 +285,53 @@ namespace NRKLastNed.Core.ViewModels
             OpenFolderCommand = new RelayCommand((o) => OpenDownloadFolder());
             ApplyUpdateCommand = new AsyncRelayCommand(async (o) => await ApplyPendingUpdateAsync());
             SetGpuUsageLevelCommand = new RelayCommand((o) => { if (o is string level) GpuUsageLevel = level; });
+            OpenSupportPageCommand = new AsyncRelayCommand(async (o) => await _platform.OpenUrlAsync(SupportLinks.BuyMeACoffeeUrl));
 
             LogService.Log("Applikasjon startet", LogLevel.Info, _settings);
 
-            // Kjør GPU-deteksjonen tidlig så rekodingen ikke må vente på den
-            _ = HardwareEncoderService.GetCapabilitiesAsync(_platform.GetToolPath("ffmpeg"));
+            // GPU-deteksjonen starter tre FFmpeg-prosesser som initialiserer grafikkortet.
+            // Den kjøres først når den trengs (nedlasting med rekoding, eller Innstillinger),
+            // i stedet for ved hver oppstart.
             _ = CheckAppUpdateSilentAsync();
 
             if (OperatingSystem.IsWindows())
             {
                 _hardwareMonitor = new HardwareMonitorService(intervalMs: 2000);
-                _hardwareMonitor.ValuesUpdated += (s, e) =>
-                {
-                    CpuUsage = e.CpuUsage;
-                    GpuUsage = e.GpuUsage;
-                    CpuTemperature = e.CpuTemperature;
-                    GpuTemperatureIsEstimate = e.GpuTemperatureIsEstimate;
-                    GpuTemperature = e.GpuTemperature;
-                    SetMemory(e.RamUsedBytes, e.RamTotalBytes);
-                };
+                _hardwareMonitor.ValuesUpdated += OnHardwareSample;
                 _hardwareMonitor.Start();
             }
+        }
+
+        private void OnHardwareSample(object? sender, HardwareSample sample)
+        {
+            // Én overgang til UI-tråden per måling i stedet for én per egenskap
+            if (_uiContext != null && SynchronizationContext.Current != _uiContext)
+                _uiContext.Post(static state =>
+                {
+                    var (vm, s) = ((MainViewModel, HardwareSample))state!;
+                    vm.ApplyHardwareSample(s);
+                }, (this, sample));
+            else
+                ApplyHardwareSample(sample);
+        }
+
+        private void ApplyHardwareSample(HardwareSample e)
+        {
+            CpuUsage = e.CpuUsage;
+            GpuUsage = e.GpuUsage;
+            CpuTemperature = e.CpuTemperature;
+            GpuTemperatureIsEstimate = e.GpuTemperatureIsEstimate;
+            GpuTemperature = e.GpuTemperature;
+            SetMemory(e.RamUsedBytes, e.RamTotalBytes);
+        }
+
+        /// <summary>
+        /// Stopper målingene midlertidig, f.eks. mens hovedvinduet er minimert og målerne ikke vises.
+        /// </summary>
+        public void SetHardwareMonitoringPaused(bool paused)
+        {
+            if (_hardwareMonitor != null)
+                _hardwareMonitor.IsPaused = paused;
         }
 
         public AppSettings Settings => _settings;
@@ -456,6 +482,7 @@ namespace NRKLastNed.Core.ViewModels
         public ICommand RemoveFinishedCommand { get; }
         public ICommand OpenFolderCommand { get; }
         public ICommand ApplyUpdateCommand { get; }
+        public ICommand OpenSupportPageCommand { get; }
 
         public void RefreshSettings()
         {
@@ -464,8 +491,7 @@ namespace NRKLastNed.Core.ViewModels
             AttachService(_service);
             RaiseGpuUsageLevelChanged();
             LogService.Log("Innstillinger oppdatert", LogLevel.Info, _settings);
-            _ = HardwareEncoderService.GetCapabilitiesAsync(_platform.GetToolPath("ffmpeg"));
-            _ = CheckAppUpdateSilentAsync();
+            // Oppdateringssjekken kalles av vinduet rett etterpå; å starte den her også ga dobbelt sett med nettkall
         }
 
         public async Task CheckAppUpdateSilentAsync()
@@ -576,9 +602,19 @@ namespace NRKLastNed.Core.ViewModels
             var finished = DownloadItems.Where(i => i.Status == "Ferdig").ToList();
             if (finished.Count == 0) return;
 
-            foreach (var item in finished)
+            // Én samlet oppdatering av listen i stedet for én per element
+            var suspendable = DownloadItems as SuspendableObservableCollection<DownloadItem>;
+            suspendable?.Suspend();
+            try
             {
-                DownloadItems.Remove(item);
+                foreach (var item in finished)
+                {
+                    DownloadItems.Remove(item);
+                }
+            }
+            finally
+            {
+                suspendable?.Resume();
             }
         }
 
@@ -743,8 +779,8 @@ namespace NRKLastNed.Core.ViewModels
 
                     var progressText = new Progress<string>(t =>
                     {
+                        // DownloadItem varsler selv; å varsle DownloadItems fikk listen til å binde på nytt
                         item.Status = t;
-                        _progressBatcher.QueueNotification(nameof(DownloadItems));
                         DownloadItemProgress?.Invoke(this, (item.Status, item.Progress));
                         RaiseDetailedProgress();
                     });
@@ -753,11 +789,7 @@ namespace NRKLastNed.Core.ViewModels
                     {
                         item.Progress = p;
 
-                        double overallProgress = ((idx - 1) * 100.0 + p) / totalCount;
-                        TotalProgress = overallProgress;
-
-                        _progressBatcher.QueueNotification(nameof(TotalProgress));
-                        _progressBatcher.QueueNotification(nameof(DownloadItems));
+                        TotalProgress = ((idx - 1) * 100.0 + p) / totalCount;
                         DownloadItemProgress?.Invoke(this, (item.Status, item.Progress));
                     });
 

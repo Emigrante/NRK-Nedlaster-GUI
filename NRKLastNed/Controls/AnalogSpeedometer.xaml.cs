@@ -14,6 +14,10 @@ namespace NRKLastNed.Controls
 
         private static readonly QuadraticEase SharedEase = new QuadraticEase { EasingMode = EasingMode.EaseOut };
         private readonly DoubleAnimation _needleAnimation;
+        private double _currentTargetAngle = -90.0;
+
+        // 1 % = 1,8°; mindre endringer animeres ikke
+        private const double MinAnimatedAngle = 1.8;
 
         static AnalogSpeedometer()
         {
@@ -103,6 +107,8 @@ namespace NRKLastNed.Controls
                 Duration = TimeSpan.FromMilliseconds(600),
                 EasingFunction = SharedEase
             };
+            // 30 bilder/s er nok for en liten nål, og halverer renderarbeidet mens den beveger seg
+            Timeline.SetDesiredFrameRate(_needleAnimation, 30);
 
             Loaded += (s, e) => UpdateVisuals(Value, isInitial: true);
         }
@@ -147,9 +153,12 @@ namespace NRKLastNed.Controls
             if (isInitial)
             {
                 needleTransform.Angle = targetAngle;
+                _currentTargetAngle = targetAngle;
             }
-            else
+            else if (Math.Abs(targetAngle - _currentTargetAngle) >= MinAnimatedAngle)
             {
+                // Små endringer synes ikke, men ville startet en ny animasjon (og rendering) hvert sekund
+                _currentTargetAngle = targetAngle;
                 _needleAnimation.To = targetAngle;
                 needleTransform.BeginAnimation(RotateTransform.AngleProperty, _needleAnimation);
             }

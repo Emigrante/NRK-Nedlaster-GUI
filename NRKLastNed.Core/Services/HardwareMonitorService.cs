@@ -26,6 +26,11 @@ namespace NRKLastNed.Core.Services
         event EventHandler<HardwareSample>? ValuesUpdated;
         void Start();
         void Stop();
+
+        /// <summary>
+        /// Når true hoppes målingene over (f.eks. når vinduet er minimert), uten å stoppe tjenesten.
+        /// </summary>
+        bool IsPaused { get; set; }
     }
 
     public sealed class HardwareMonitorService : IHardwareMonitorService
@@ -35,6 +40,20 @@ namespace NRKLastNed.Core.Services
         private readonly CancellationTokenSource _cts = new();
         private Task? _monitorTask;
         private bool _isDisposed;
+        private volatile bool _isPaused;
+        private volatile bool _resumeBaselinePending;
+
+        public bool IsPaused
+        {
+            get => _isPaused;
+            set
+            {
+                if (_isPaused == value) return;
+                // Første måling etter pausen skal ikke vise snittet over hele pausen
+                if (!value) _resumeBaselinePending = true;
+                _isPaused = value;
+            }
+        }
 
         public double CpuUsage { get; private set; }
         public double GpuUsage { get; private set; }
@@ -63,8 +82,6 @@ namespace NRKLastNed.Core.Services
         // D3DKMT-adaptere for GPU-temperatur
         private uint[] _gpuAdapters = Array.Empty<uint>();
         private bool _hasDiscreteGpu;
-
-        private static readonly int PdhItemStructSize = Marshal.SizeOf<PDH_FMT_COUNTERVALUE_ITEM>();
 
         public HardwareMonitorService(int intervalMs = 2000)
         {
@@ -114,6 +131,17 @@ namespace NRKLastNed.Core.Services
             {
                 while (await _timer.WaitForNextTickAsync(_cts.Token))
                 {
+                    if (_isPaused) continue;
+
+                    if (_resumeBaselinePending)
+                    {
+                        // Ny basislinje, så neste måling bare dekker de siste sekundene
+                        _resumeBaselinePending = false;
+                        SampleCpu();
+                        if (_gpuInitialized) PdhCollectQueryData(_hPdhQuery);
+                        continue;
+                    }
+
                     double cpu = SampleCpu();
                     // SampleGpu må kjøre først, den samler inn PDH-dataene temperaturen leses fra
                     double gpu = SampleGpu();
@@ -231,11 +259,11 @@ namespace NRKLastNed.Core.Services
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX lpBuffer);
 
-        private static (ulong Used, ulong Total) SampleMemory()
+        private static unsafe (ulong Used, ulong Total) SampleMemory()
         {
             try
             {
-                var status = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
+                var status = new MEMORYSTATUSEX { dwLength = (uint)sizeof(MEMORYSTATUSEX) };
                 if (GlobalMemoryStatusEx(ref status) && status.ullTotalPhys > 0)
                     return (status.ullTotalPhys - status.ullAvailPhys, status.ullTotalPhys);
             }
@@ -325,7 +353,7 @@ namespace NRKLastNed.Core.Services
             return _gpuBuffer;
         }
 
-        private double SampleGpu()
+        private unsafe double SampleGpu()
         {
             if (!_gpuInitialized || _hPdhQuery == IntPtr.Zero || _hPdhCounter == IntPtr.Zero)
                 return 0.0;
@@ -347,27 +375,18 @@ namespace NRKLastNed.Core.Services
                 if (status != 0) return 0.0;
 
                 double total = 0.0;
+                var items = new ReadOnlySpan<PDH_FMT_COUNTERVALUE_ITEM>((void*)buffer, (int)itemCount);
 
-                for (int i = 0; i < itemCount; i++)
+                // Leser navnet rett fra PDH-bufferet i stedet for å lage en streng per GPU-motor
+                // (det er hundrevis av instanser, hvert andre sekund)
+                foreach (ref readonly var item in items)
                 {
-                    IntPtr itemPtr = IntPtr.Add(buffer, i * PdhItemStructSize);
-                    var item = Marshal.PtrToStructure<PDH_FMT_COUNTERVALUE_ITEM>(itemPtr);
-
-                    if (item.CStatus != 0 || item.doubleValue <= 0.0)
+                    if (item.CStatus != 0 || item.doubleValue <= 0.0 || item.szName == IntPtr.Zero)
                         continue;
 
-                    string? name = Marshal.PtrToStringUni(item.szName);
-                    if (string.IsNullOrEmpty(name))
-                        continue;
-
-                    if (name.Contains("engtype_3d", StringComparison.OrdinalIgnoreCase) ||
-                        name.Contains("engtype_videodecode", StringComparison.OrdinalIgnoreCase) ||
-                        name.Contains("engtype_videoprocessing", StringComparison.OrdinalIgnoreCase) ||
-                        name.Contains("engtype_compute", StringComparison.OrdinalIgnoreCase) ||
-                        name.Contains("engtype_videoencode", StringComparison.OrdinalIgnoreCase))
-                    {
+                    var name = MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)item.szName);
+                    if (IsCountedGpuEngine(name))
                         total += item.doubleValue;
-                    }
                 }
                 return Math.Clamp(Math.Round(total, 1), 0.0, 100.0);
             }
@@ -378,6 +397,19 @@ namespace NRKLastNed.Core.Services
             return 0.0;
         }
 
+        private static bool IsCountedGpuEngine(ReadOnlySpan<char> name)
+        {
+            int idx = name.LastIndexOf("engtype_", StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) return false;
+
+            var type = name[(idx + 8)..];
+            return type.StartsWith("3d", StringComparison.OrdinalIgnoreCase) ||
+                   type.StartsWith("videodecode", StringComparison.OrdinalIgnoreCase) ||
+                   type.StartsWith("videoprocessing", StringComparison.OrdinalIgnoreCase) ||
+                   type.StartsWith("compute", StringComparison.OrdinalIgnoreCase) ||
+                   type.StartsWith("videoencode", StringComparison.OrdinalIgnoreCase);
+        }
+
         #endregion
 
         #region Temperatur (PDH termiske soner for CPU, D3DKMT for GPU)
@@ -386,7 +418,7 @@ namespace NRKLastNed.Core.Services
         /// Leser høyeste temperatur fra ACPI termiske soner. Verdien kommer i Kelvin.
         /// Krever at PdhCollectQueryData allerede er kjørt for denne syklusen (gjøres i SampleGpu).
         /// </summary>
-        private double? SampleCpuTemperature()
+        private unsafe double? SampleCpuTemperature()
         {
             if (_hPdhThermalCounter == IntPtr.Zero) return null;
 
@@ -408,9 +440,8 @@ namespace NRKLastNed.Core.Services
                     return null;
 
                 double maxKelvin = 0.0;
-                for (int i = 0; i < itemCount; i++)
+                foreach (ref readonly var item in new ReadOnlySpan<PDH_FMT_COUNTERVALUE_ITEM>((void*)_thermalBuffer, (int)itemCount))
                 {
-                    var item = Marshal.PtrToStructure<PDH_FMT_COUNTERVALUE_ITEM>(IntPtr.Add(_thermalBuffer, i * PdhItemStructSize));
                     if (item.CStatus == 0 && item.doubleValue > maxKelvin)
                         maxKelvin = item.doubleValue;
                 }
@@ -555,36 +586,28 @@ namespace NRKLastNed.Core.Services
             }
         }
 
-        private double? SampleGpuTemperature()
+        private unsafe double? SampleGpuTemperature()
         {
             if (_gpuAdapters.Length == 0) return null;
 
             try
             {
                 double max = 0.0;
-                int perfSize = Marshal.SizeOf<D3DKMT_ADAPTER_PERFDATA>();
-                IntPtr perfPtr = Marshal.AllocHGlobal(perfSize);
-                try
+                foreach (uint adapter in _gpuAdapters)
                 {
-                    foreach (uint adapter in _gpuAdapters)
+                    // Ligger på stakken, ingen allokering per måling
+                    var perf = new D3DKMT_ADAPTER_PERFDATA();
+                    var query = new D3DKMT_QUERYADAPTERINFO
                     {
-                        Marshal.StructureToPtr(new D3DKMT_ADAPTER_PERFDATA(), perfPtr, false);
-                        var query = new D3DKMT_QUERYADAPTERINFO
-                        {
-                            hAdapter = adapter,
-                            Type = KMTQAITYPE_ADAPTERPERFDATA,
-                            pPrivateDriverData = perfPtr,
-                            PrivateDriverDataSize = (uint)perfSize
-                        };
-                        if (D3DKMTQueryAdapterInfo(ref query) != 0) continue;
+                        hAdapter = adapter,
+                        Type = KMTQAITYPE_ADAPTERPERFDATA,
+                        pPrivateDriverData = (IntPtr)(&perf),
+                        PrivateDriverDataSize = (uint)sizeof(D3DKMT_ADAPTER_PERFDATA)
+                    };
+                    if (D3DKMTQueryAdapterInfo(ref query) != 0) continue;
 
-                        double celsius = Marshal.PtrToStructure<D3DKMT_ADAPTER_PERFDATA>(perfPtr).Temperature / 10.0;
-                        if (celsius > max && celsius < 150.0) max = celsius;
-                    }
-                }
-                finally
-                {
-                    Marshal.FreeHGlobal(perfPtr);
+                    double celsius = perf.Temperature / 10.0;
+                    if (celsius > max && celsius < 150.0) max = celsius;
                 }
                 return max > 0.0 ? Math.Round(max) : null;
             }

@@ -189,6 +189,34 @@
             </Style.Triggers>
         </Style>
 
+        <!-- "Spander en kaffe" i Buy Me a Coffee sin egen gulfarge, så den er lett å kjenne igjen -->
+        <SolidColorBrush x:Key="CoffeeYellow" Color="#FFDD00"/>
+        <SolidColorBrush x:Key="CoffeeYellowHover" Color="#FFE740"/>
+        <Style x:Key="CoffeeButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource CoffeeYellow}"/>
+            <Setter Property="Foreground" Value="Black"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="{StaticResource CoffeeYellowHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Opacity" Value="0.8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Tekstboks -->
         <Style TargetType="TextBox">
             <Setter Property="Background" Value="{DynamicResource BgInput}"/>

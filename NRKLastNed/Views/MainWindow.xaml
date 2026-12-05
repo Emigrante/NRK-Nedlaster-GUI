@@ -71,18 +71,30 @@
                             Style="{StaticResource MenuButtonStyle}"
                             Padding="8,6" Margin="0,0,6,0">
                         <StackPanel Orientation="Horizontal">
+                            <!-- Pulserer noen ganger når den dukker opp, og blir så stående rolig.
+                                 En evig animasjon holdt WPF-renderingen i gang hele tiden (også minimert)
+                                 og var programmets største CPU-bruk i hvile. -->
                             <Ellipse Width="8" Height="8" Fill="#FF6B6B" VerticalAlignment="Center" Margin="0,0,5,0">
-                                <Ellipse.Triggers>
-                                    <EventTrigger RoutedEvent="Loaded">
-                                        <BeginStoryboard>
-                                            <Storyboard RepeatBehavior="Forever">
-                                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
-                                                                 From="1.0" To="0.2"
-                                                                 Duration="0:0:0.9" AutoReverse="True"/>
-                                            </Storyboard>
-                                        </BeginStoryboard>
-                                    </EventTrigger>
-                                </Ellipse.Triggers>
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Style.Triggers>
+                                            <Trigger Property="IsVisible" Value="True">
+                                                <Trigger.EnterActions>
+                                                    <BeginStoryboard x:Name="UpdateDotPulse">
+                                                        <Storyboard RepeatBehavior="4x" FillBehavior="Stop" Timeline.DesiredFrameRate="30">
+                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                             From="1.0" To="0.2"
+                                                                             Duration="0:0:0.9" AutoReverse="True"/>
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </Trigger.EnterActions>
+                                                <Trigger.ExitActions>
+                                                    <RemoveStoryboard BeginStoryboardName="UpdateDotPulse"/>
+                                                </Trigger.ExitActions>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
                             </Ellipse>
                             <TextBlock Text="Oppdatering" FontSize="12"/>
                         </StackPanel>
@@ -98,8 +110,17 @@
                             ToolTip="Åpner innstillingsmenyen"/>
 
                     <Button Content="Om" Click="OpenAbout_Click"
-                            Style="{StaticResource MenuButtonStyle}" Padding="12,6"
+                            Style="{StaticResource MenuButtonStyle}" Padding="12,6" Margin="0,0,6,0"
                             ToolTip="Viser informasjon om programmet og versjon"/>
+
+                    <Button Command="{Binding OpenSupportPageCommand}"
+                            Style="{StaticResource CoffeeButtonStyle}"
+                            ToolTip="NRK Nedlaster er gratis og åpen kildekode, utviklet på fritiden.&#x0a;En kaffe holder utviklingen i gang. Åpner buymeacoffee.com i nettleseren.">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="☕" Margin="0,0,6,0"/>
+                            <TextBlock Text="Spander en kaffe"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>
@@ -249,6 +270,7 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <ComboBox ItemsSource="{Binding AvailableResolutions}"
+                                              IsSynchronizedWithCurrentItem="False"
                                               SelectedItem="{Binding SelectedResolution, UpdateSourceTrigger=PropertyChanged}"
                                               IsEnabled="{Binding IsTelevision}"
                                               Margin="2" Padding="4,2"/>
@@ -260,6 +282,7 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <ComboBox ItemsSource="{Binding AvailableLanguages}"
+                                              IsSynchronizedWithCurrentItem="False"
                                               SelectedItem="{Binding SelectedLanguage, UpdateSourceTrigger=PropertyChanged}"
                                               IsEnabled="{Binding IsTelevision}"
                                               Margin="2" Padding="4,2"/>
@@ -271,6 +294,7 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <ComboBox ItemsSource="{Binding AvailableCodecs}"
+                                              IsSynchronizedWithCurrentItem="False"
                                               SelectedItem="{Binding SelectedCodec, UpdateSourceTrigger=PropertyChanged}"
                                               IsEnabled="{Binding IsTelevision}"
                                               Margin="2" Padding="4,2"
