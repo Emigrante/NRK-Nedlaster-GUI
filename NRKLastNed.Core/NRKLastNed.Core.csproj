@@ -7,9 +7,9 @@
     <Platforms>AnyCPU;x64</Platforms>
     <!-- Lar maskinvaremåleren lese PDH/D3DKMT-data direkte uten allokeringer -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>1.54</Version>
-    <AssemblyVersion>1.54</AssemblyVersion>
-    <FileVersion>1.54</FileVersion>
+    <Version>1.55</Version>
+    <AssemblyVersion>1.55</AssemblyVersion>
+    <FileVersion>1.55</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>
