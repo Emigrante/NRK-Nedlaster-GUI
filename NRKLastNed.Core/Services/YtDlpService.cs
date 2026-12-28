@@ -77,6 +77,13 @@ namespace NRKLastNed.Core.Services
             return true;
         }
 
+        // Hver episode krever flere nettkall. Flere enn to prosesser samtidig får NRK til å svare 429 (for mange forespørsler)
+        private const int MaxParallelAnalyses = 2;
+        private const int MinEntriesPerAnalysis = 3;
+
+        // Pauser før nye forsøk når NRK svarer 429
+        private static readonly TimeSpan[] ThrottleDelays = { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30) };
+
         public async Task<List<DownloadItem>> AnalyzeUrlAsync(string url, IProgress<AnalysisProgressInfo>? progress = null, CancellationToken cancellationToken = default)
         {
             var items = new List<DownloadItem>();
@@ -91,169 +98,109 @@ namespace NRKLastNed.Core.Services
                 IsIndeterminate = true
             });
 
-            using var totalCountCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var totalCountTask = DiscoverAnalysisTotalCountAsync(url, totalCountCts.Token);
-
-            int processedCount = 0;
-            int? knownTotalCount = null;
             var errorLines = new List<string>();
+            int? totalCount = null;
 
-            var startInfo = new ProcessStartInfo
+            void AddItem(DownloadItem item)
             {
-                FileName = _ytDlpPath,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                StandardOutputEncoding = System.Text.Encoding.UTF8
-            };
+                items.Add(item);
 
-            startInfo.ArgumentList.Add("--ignore-errors");
-            startInfo.ArgumentList.Add("-j");
-            startInfo.ArgumentList.Add(url);
+                bool hasTotal = totalCount > 0;
+                progress?.Report(new AnalysisProgressInfo
+                {
+                    StatusMessage = $"Analyserer ({items.Count}" + (hasTotal ? $"/{totalCount})" : ")"),
+                    DetailMessage = hasTotal
+                        ? $"Fant {items.Count} av {totalCount}: {item.Title}"
+                        : $"Fant {items.Count}: {item.Title}",
+                    ProcessedCount = items.Count,
+                    TotalCount = totalCount,
+                    ProgressPercent = hasTotal ? Math.Min(100.0, items.Count * 100.0 / totalCount!.Value) : 0,
+                    IsIndeterminate = !hasTotal,
+                    Item = item
+                });
+            }
 
             try
             {
-                using (var process = new Process { StartInfo = startInfo })
+                // Oversikten er rask for lister, og gir alle data direkte når URL-en er ett enkelt program
+                string overview = "";
+                int exitCode = 0;
+                for (int attempt = 0; ; attempt++)
                 {
-                    using (cancellationToken.Register(() =>
+                    bool isThrottled = false;
+                    exitCode = await RunYtDlpAsync(
+                        new[] { "--ignore-errors", "--flat-playlist", "--dump-single-json", url },
+                        null,
+                        line => overview = line,
+                        errorLines,
+                        cancellationToken,
+                        () => isThrottled = true).ConfigureAwait(false);
+
+                    if (!isThrottled || (exitCode == 0 && overview is not ("" or "null")) || attempt == ThrottleDelays.Length) break;
+                    await WaitForNrkAsync(attempt, progress, cancellationToken).ConfigureAwait(false);
+                }
+
+                var programUrls = new List<string>();
+                var otherUrls = new List<string>();
+
+                if (!string.IsNullOrWhiteSpace(overview))
+                {
+                    using var doc = JsonDocument.Parse(overview);
+                    var root = doc.RootElement;
+
+                    if (root.ValueKind == JsonValueKind.Object)
                     {
-                        try
+                        if (root.TryGetProperty("entries", out var entries) && entries.ValueKind == JsonValueKind.Array)
                         {
-                            if (!process.HasExited)
+                            totalCount = entries.GetArrayLength();
+                            SplitEntryUrls(entries, programUrls, otherUrls);
+
+                            if (root.TryGetProperty("webpage_url", out var listUrlProp) && listUrlProp.GetString() is { } listUrl &&
+                                (listUrl.Contains("radio.nrk", StringComparison.OrdinalIgnoreCase) || listUrl.Contains("/podkast", StringComparison.OrdinalIgnoreCase)))
                             {
-                                process.Kill(true);
+                                isTelevision = false;
                             }
                         }
-                        catch { }
-                    }))
-                    {
-                        if (!process.Start())
+                        else if (ParseJsonToDownloadItem(root, isTelevision) is { } single)
                         {
-                            LogService.Log("Kunne ikke starte yt-dlp for analyse.", LogLevel.Error, _settings);
-                            totalCountCts.Cancel();
-                            return items;
-                        }
-
-                        var outputReadingTask = Task.Run(async () =>
-                        {
-                            using var reader = process.StandardOutput;
-                            string? line;
-
-                            while ((line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false)) != null)
-                            {
-                                cancellationToken.ThrowIfCancellationRequested();
-
-                                if (string.IsNullOrWhiteSpace(line)) continue;
-
-                                if (knownTotalCount == null && totalCountTask.IsCompletedSuccessfully)
-                                {
-                                    knownTotalCount = totalCountTask.Result;
-                                }
-
-                                try
-                                {
-                                    using (JsonDocument doc = JsonDocument.Parse(line))
-                                    {
-                                        var root = doc.RootElement;
-
-                                        // Har vi totalen fra JSON-en, trengs ikke ekstraprosessen lenger
-                                        if (knownTotalCount == null)
-                                        {
-                                            if (TryGetInt(root, "playlist_count", out int pc) && pc > 0)
-                                            {
-                                                knownTotalCount = pc;
-                                                totalCountCts.Cancel();
-                                            }
-                                            else if (TryGetInt(root, "n_entries", out int ne) && ne > 0)
-                                            {
-                                                knownTotalCount = ne;
-                                                totalCountCts.Cancel();
-                                            }
-                                        }
-
-                                        var item = ParseJsonToDownloadItem(root, isTelevision);
-
-                                        if (item != null)
-                                        {
-                                            items.Add(item);
-                                            processedCount++;
-
-                                            double percent = 0;
-                                            bool isIndeterminate = true;
-
-                                            if (knownTotalCount.HasValue && knownTotalCount.Value > 0)
-                                            {
-                                                percent = Math.Min(100.0, ((double)processedCount / knownTotalCount.Value) * 100.0);
-                                                isIndeterminate = false;
-                                            }
-
-                                            string detailText = knownTotalCount.HasValue && knownTotalCount.Value > 0
-                                                ? $"Fant {processedCount} av {knownTotalCount.Value}: {item.Title}"
-                                                : $"Fant {processedCount}: {item.Title}";
-
-                                            progress?.Report(new AnalysisProgressInfo
-                                            {
-                                                StatusMessage = $"Analyserer ({processedCount}" + (knownTotalCount.HasValue ? $"/{knownTotalCount.Value})" : ")"),
-                                                DetailMessage = detailText,
-                                                ProcessedCount = processedCount,
-                                                TotalCount = knownTotalCount,
-                                                ProgressPercent = percent,
-                                                IsIndeterminate = isIndeterminate,
-                                                Item = item
-                                            });
-                                        }
-                                    }
-                                }
-                                catch (Exception ex)
-                                {
-                                    LogService.Log($"Ugyldig analyse-JSON fra yt-dlp: {ex.Message}", LogLevel.Debug, _settings);
-                                }
-                            }
-                        }, cancellationToken);
-
-                        var errorReadingTask = Task.Run(async () =>
-                        {
-                            using var reader = process.StandardError;
-                            string? line;
-                            while ((line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false)) != null)
-                            {
-                                if (!string.IsNullOrWhiteSpace(line))
-                                {
-                                    lock (errorLines)
-                                    {
-                                        errorLines.Add(line.Trim());
-                                    }
-                                }
-                            }
-                        }, cancellationToken);
-
-                        await Task.WhenAll(outputReadingTask, errorReadingTask).ConfigureAwait(false);
-                        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-
-                        // Hovedprosessen er ferdig, ingen grunn til å vente på bakgrunnssjekken
-                        totalCountCts.Cancel();
-
-                        if (process.ExitCode != 0 && items.Count == 0)
-                        {
-                            LogService.Log($"Analyse feilet (ExitCode {process.ExitCode}): {string.Join(Environment.NewLine, errorLines)}", LogLevel.Error, _settings);
-                        }
-                        else if (process.ExitCode != 0)
-                        {
-                            LogService.Log($"Analyse fullfort med delvise feil (ExitCode {process.ExitCode}): {string.Join(Environment.NewLine, errorLines)}", LogLevel.Info, _settings);
+                            AddItem(single);
                         }
                     }
+                }
+
+                if (programUrls.Count > 0)
+                {
+                    exitCode = await AnalyzeEntriesAsync(programUrls, isTelevision, AddItem, errorLines, progress, cancellationToken).ConfigureAwait(false);
+                }
+
+                // Lister i listen (f.eks. sesonger) løses opp av yt-dlp selv
+                if (otherUrls.Count > 0)
+                {
+                    int otherExitCode = await RunYtDlpAsync(
+                        new[] { "--ignore-errors", "-j", "--batch-file", "-" },
+                        string.Join('\n', otherUrls),
+                        line => { if (ParseAnalysisLine(line, isTelevision, out _) is { } item) AddItem(item); },
+                        errorLines,
+                        cancellationToken).ConfigureAwait(false);
+                    if (exitCode == 0) exitCode = otherExitCode;
+                }
+
+                if (exitCode != 0 && items.Count == 0)
+                {
+                    LogService.Log($"Analyse feilet (ExitCode {exitCode}): {string.Join(Environment.NewLine, errorLines)}", LogLevel.Error, _settings);
+                }
+                else if (exitCode != 0)
+                {
+                    LogService.Log($"Analyse fullfort med delvise feil (ExitCode {exitCode}): {string.Join(Environment.NewLine, errorLines)}", LogLevel.Info, _settings);
                 }
             }
             catch (OperationCanceledException)
             {
-                totalCountCts.Cancel();
                 LogService.Log("Analyse avbrutt av bruker.", LogLevel.Info, _settings);
                 throw;
             }
             catch (Exception ex)
             {
-                totalCountCts.Cancel();
                 LogService.Log($"Kritisk feil under analyse: {ex.Message}", LogLevel.Error, _settings);
                 throw;
             }
@@ -273,79 +220,248 @@ namespace NRKLastNed.Core.Services
             return items;
         }
 
-        private async Task<int?> DiscoverAnalysisTotalCountAsync(string url, CancellationToken cancellationToken = default)
+        /// <summary>
+        /// Deler oppføringene i en liste i enkeltprogrammer og alt annet (lister i listen).
+        /// </summary>
+        private static void SplitEntryUrls(JsonElement entries, List<string> programUrls, List<string> otherUrls)
         {
+            foreach (var entry in entries.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.Object ||
+                    !entry.TryGetProperty("url", out var urlProp) || urlProp.GetString() is not { Length: > 0 } entryUrl)
+                {
+                    continue;
+                }
+
+                bool isProgram = entry.TryGetProperty("ie_key", out var keyProp) && keyProp.GetString() == "NRK";
+                (isProgram ? programUrls : otherUrls).Add(entryUrl);
+            }
+        }
+
+        private async Task WaitForNrkAsync(int attempt, IProgress<AnalysisProgressInfo>? progress, CancellationToken cancellationToken)
+        {
+            var delay = ThrottleDelays[attempt];
+            LogService.Log($"NRK svarer 429 (for mange forespørsler). Venter {delay.TotalSeconds:F0} s før analysen fortsetter.", LogLevel.Info, _settings);
+            progress?.Report(new AnalysisProgressInfo
+            {
+                StatusMessage = "Venter på NRK...",
+                DetailMessage = $"NRK ber om en pause. Fortsetter om {delay.TotalSeconds:F0} sekunder.",
+                IsIndeterminate = true
+            });
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Analyserer programmene i en liste med et par yt-dlp-prosesser samtidig, og leverer dem i samme rekkefølge som i listen.
+        /// Ber NRK om en pause (429), fortsetter én prosess i roligere tempo med det som mangler.
+        /// Returnerer første feilkode fra siste runde, eller 0.
+        /// </summary>
+        private async Task<int> AnalyzeEntriesAsync(List<string> urls, bool isTelevision, Action<DownloadItem> addItem, List<string> errorLines, IProgress<AnalysisProgressInfo>? progress, CancellationToken cancellationToken)
+        {
+            var pending = urls;
+
+            for (int attempt = 0; ; attempt++)
+            {
+                bool isLastAttempt = attempt == ThrottleDelays.Length;
+                int workerCount = attempt == 0 ? Math.Clamp((pending.Count + MinEntriesPerAnalysis - 1) / MinEntriesPerAnalysis, 1, MaxParallelAnalyses) : 1;
+                var (exitCode, isThrottled, missing) = await AnalyzeRoundAsync(pending, workerCount, isGentle: attempt > 0, stopWhenThrottled: !isLastAttempt, isTelevision, addItem, errorLines, cancellationToken).ConfigureAwait(false);
+
+                if (!isThrottled || missing.Count == 0 || isLastAttempt) return exitCode;
+
+                pending = missing;
+                await WaitForNrkAsync(attempt, progress, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        private async Task<(int ExitCode, bool IsThrottled, List<string> Missing)> AnalyzeRoundAsync(List<string> urls, int workerCount, bool isGentle, bool stopWhenThrottled, bool isTelevision, Action<DownloadItem> addItem, List<string> errorLines, CancellationToken cancellationToken)
+        {
+            var results = new DownloadItem?[urls.Count];
+            var hasResult = new bool[urls.Count];
+            var isSettled = new bool[urls.Count];
+            int nextToDeliver = 0;
+            bool isThrottled = false;
+            var gate = new object();
+
+            // Markerer prosessens elementer til og med position som avklart, og leverer det som nå er klart i rekkefølge.
+            // Programmer som feiler gir ingen linje, og avklares når prosessen er kommet forbi dem.
+            void Settle(int worker, int position, DownloadItem? item)
+            {
+                lock (gate)
+                {
+                    int current = worker + position * workerCount;
+                    if (item != null)
+                    {
+                        results[current] = item;
+                        hasResult[current] = true;
+                    }
+
+                    for (int index = worker; index <= current && index < urls.Count; index += workerCount)
+                        isSettled[index] = true;
+
+                    while (nextToDeliver < urls.Count && isSettled[nextToDeliver])
+                    {
+                        if (results[nextToDeliver] is { } ready) addItem(ready);
+                        results[nextToDeliver] = null;
+                        nextToDeliver++;
+                    }
+                }
+            }
+
+            using var roundCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+            void OnThrottled()
+            {
+                isThrottled = true;
+                if (stopWhenThrottled) roundCts.Cancel();
+            }
+
+            async Task<int> RunWorkerAsync(int worker)
+            {
+                // Annenhver-fordeling, så de første programmene i listen dukker opp først
+                var workerUrls = new List<string>();
+                for (int index = worker; index < urls.Count; index += workerCount)
+                    workerUrls.Add(urls[index]);
+
+                var arguments = new List<string> { "--ignore-errors", "-j", "--batch-file", "-" };
+                if (isGentle) arguments.AddRange(new[] { "--sleep-requests", "0.1" });
+
+                int nextPosition = 0;
+                try
+                {
+                    int exitCode = await RunYtDlpAsync(
+                        arguments,
+                        string.Join('\n', workerUrls),
+                        line =>
+                        {
+                            var item = ParseAnalysisLine(line, isTelevision, out string? sourceUrl);
+                            int position = sourceUrl != null ? workerUrls.IndexOf(sourceUrl, Math.Min(nextPosition, workerUrls.Count)) : -1;
+                            if (position < 0) position = Math.Min(nextPosition, workerUrls.Count - 1);
+                            nextPosition = position + 1;
+                            Settle(worker, position, item);
+                        },
+                        errorLines,
+                        roundCts.Token,
+                        OnThrottled).ConfigureAwait(false);
+
+                    if (!isThrottled) Settle(worker, workerUrls.Count - 1, null);
+                    return exitCode;
+                }
+                catch (OperationCanceledException) when (isThrottled && !cancellationToken.IsCancellationRequested)
+                {
+                    return 1;
+                }
+                catch
+                {
+                    // Én prosess som ikke lar seg kjøre skal ikke la de andre jobbe videre
+                    roundCts.Cancel();
+                    throw;
+                }
+            }
+
+            var workers = new Task<int>[workerCount];
+            for (int i = 0; i < workerCount; i++)
+                workers[i] = RunWorkerAsync(i);
+
+            int[] exitCodes = await Task.WhenAll(workers).ConfigureAwait(false);
+
+            // Etter et stopp kan ferdige elementer ligge bak et som mangler; lever dem nå
+            foreach (var item in results)
+            {
+                if (item != null) addItem(item);
+            }
+
+            var missing = new List<string>();
+            for (int i = 0; i < urls.Count; i++)
+            {
+                if (!hasResult[i]) missing.Add(urls[i]);
+            }
+            return (Array.Find(exitCodes, code => code != 0), isThrottled, missing);
+        }
+
+        private DownloadItem? ParseAnalysisLine(string line, bool isTelevision, out string? sourceUrl)
+        {
+            sourceUrl = null;
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                if (doc.RootElement.TryGetProperty("webpage_url", out var urlProp)) sourceUrl = urlProp.GetString();
+                return ParseJsonToDownloadItem(doc.RootElement, isTelevision);
+            }
+            catch (Exception ex)
+            {
+                LogService.Log($"Ugyldig analyse-JSON fra yt-dlp: {ex.Message}", LogLevel.Debug, _settings);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Kjører yt-dlp og gir hver linje fra stdout til onLine. Prosessen stoppes ved avbrudd.
+        /// </summary>
+        private async Task<int> RunYtDlpAsync(IEnumerable<string> arguments, string? input, Action<string> onLine, List<string> errorLines, CancellationToken cancellationToken, Action? onThrottled = null)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var startInfo = new ProcessStartInfo
             {
                 FileName = _ytDlpPath,
+                RedirectStandardInput = input != null,
                 RedirectStandardOutput = true,
-                RedirectStandardError = false,
+                RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 StandardOutputEncoding = System.Text.Encoding.UTF8
             };
+            foreach (var argument in arguments)
+                startInfo.ArgumentList.Add(argument);
 
-            startInfo.ArgumentList.Add("--flat-playlist");
-            startInfo.ArgumentList.Add("--dump-single-json");
-            startInfo.ArgumentList.Add(url);
+            using var process = new Process { StartInfo = startInfo };
+            process.Start();
+
+            async Task ReadOutputAsync()
+            {
+                while (await process.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+                {
+                    if (!string.IsNullOrWhiteSpace(line)) onLine(line);
+                }
+            }
+
+            async Task ReadErrorsAsync()
+            {
+                while (await process.StandardError.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    lock (errorLines) errorLines.Add(line.Trim());
+                    if (line.Contains("HTTP Error 429", StringComparison.Ordinal)) onThrottled?.Invoke();
+                }
+            }
 
             try
             {
-                using var process = new Process { StartInfo = startInfo };
-                using var reg = cancellationToken.Register(() =>
+                var outputTask = ReadOutputAsync();
+                var errorTask = ReadErrorsAsync();
+
+                if (input != null)
                 {
                     try
                     {
-                        if (!process.HasExited)
-                        {
-                            process.Kill(true);
-                        }
+                        await process.StandardInput.WriteAsync(input.AsMemory(), cancellationToken).ConfigureAwait(false);
+                        process.StandardInput.Close();
                     }
-                    catch { }
-                });
-
-                if (!process.Start()) return null;
-
-                string output = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-                await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-
-                if (process.ExitCode != 0 || string.IsNullOrWhiteSpace(output)) return null;
-
-                using (JsonDocument doc = JsonDocument.Parse(output))
-                {
-                    var root = doc.RootElement;
-                    if (TryGetInt(root, "playlist_count", out int pCount) && pCount > 0)
+                    catch (IOException)
                     {
-                        return pCount;
-                    }
-
-                    if (root.TryGetProperty("entries", out var entriesProp) && entriesProp.ValueKind == JsonValueKind.Array)
-                    {
-                        int entryCount = entriesProp.GetArrayLength();
-                        if (entryCount > 0) return entryCount;
-                    }
-
-                    if (root.TryGetProperty("_type", out var typeProp) && typeProp.GetString() == "url")
-                    {
-                        return 1;
-                    }
-
-                    if (root.TryGetProperty("id", out _) || root.TryGetProperty("title", out _))
-                    {
-                        return 1;
+                        // yt-dlp avsluttet før alt var lest; feilkoden og stderr forteller hvorfor
                     }
                 }
-            }
-            catch (OperationCanceledException)
-            {
-                return null;
-            }
-            catch (Exception ex)
-            {
-                LogService.Log($"Kunne ikke hente analysetotal: {ex.Message}", LogLevel.Debug, _settings);
-            }
 
-            return null;
+                await Task.WhenAll(outputTask, errorTask).ConfigureAwait(false);
+                await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                return process.ExitCode;
+            }
+            finally
+            {
+                // Gjelder både avbrudd og feil, så ingen prosess blir hengende igjen
+                try { if (!process.HasExited) process.Kill(true); } catch { }
+            }
         }
 
         /// <summary>

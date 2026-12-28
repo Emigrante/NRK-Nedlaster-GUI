@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -33,6 +34,17 @@ namespace NRKLastNed.Core.Services
         public async Task<string> GetYtDlpVersionAsync()
         {
             if (!File.Exists(_ytDlpPath)) return "Ikke installert";
+
+            // Versjonen står i filinformasjonen på Windows, så yt-dlp trenger ikke startes
+            if (_platform.IsWindows)
+            {
+                try
+                {
+                    string? fileVersion = FileVersionInfo.GetVersionInfo(_ytDlpPath).FileVersion?.Trim();
+                    if (!string.IsNullOrEmpty(fileVersion) && fileVersion.StartsWith("20", StringComparison.Ordinal)) return fileVersion;
+                }
+                catch { }
+            }
 
             var startInfo = new ProcessStartInfo
             {
@@ -74,7 +86,8 @@ namespace NRKLastNed.Core.Services
                     info.LatestVersion = root.TryGetProperty("tag_name", out var tagProp) ? (tagProp.GetString() ?? "") : "";
 
                     // "yt-dlp" uten endelse krever at Python er installert; macOS har en egen frittstående fil
-                    string targetAsset = _platform.IsWindows ? "yt-dlp.exe" : _platform.IsMacOS ? "yt-dlp_macos" : "yt-dlp";
+                    // På Windows brukes den utpakkede utgaven: yt-dlp.exe alene pakker seg ut på nytt hver gang den startes (ca. 3 s)
+                    string targetAsset = _platform.IsWindows ? "yt-dlp_win.zip" : _platform.IsMacOS ? "yt-dlp_macos" : "yt-dlp";
 
                     if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
                     {
@@ -99,7 +112,9 @@ namespace NRKLastNed.Core.Services
                     }
                     else
                     {
-                        info.IsNewVersionAvailable = !string.Equals(currentVer, info.LatestVersion, StringComparison.OrdinalIgnoreCase);
+                        // Samme versjon tilbys også når den ligger som én fil, siden den utpakkede utgaven starter mye raskere
+                        bool isSlowSingleFile = _platform.IsWindows && !Directory.Exists(Path.Combine(_toolsPath, "_internal"));
+                        info.IsNewVersionAvailable = isSlowSingleFile || !string.Equals(currentVer, info.LatestVersion, StringComparison.OrdinalIgnoreCase);
                     }
                 }
             }
@@ -153,8 +168,15 @@ namespace NRKLastNed.Core.Services
                     LogService.Log("yt-dlp lastet ned uten SHA-256-kontroll (fant ikke sjekksummen)", LogLevel.Info);
                 }
 
-                _platform.SetExecutablePermission(downloadPath);
-                File.Move(downloadPath, _ytDlpPath, overwrite: true);
+                if (info.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    await Task.Run(() => InstallFromArchive(downloadPath));
+                }
+                else
+                {
+                    _platform.SetExecutablePermission(downloadPath);
+                    File.Move(downloadPath, _ytDlpPath, overwrite: true);
+                }
 
                 return "yt-dlp er lastet ned og oppdatert!";
             }
@@ -165,6 +187,50 @@ namespace NRKLastNed.Core.Services
             finally
             {
                 try { if (File.Exists(downloadPath)) File.Delete(downloadPath); } catch { }
+            }
+        }
+
+        /// <summary>
+        /// Pakker ut yt-dlp ved siden av og bytter så ut programfilen og _internal-mappen samlet.
+        /// Feiler byttet (f.eks. fordi yt-dlp kjører), legges den gamle versjonen tilbake.
+        /// </summary>
+        private void InstallFromArchive(string archivePath)
+        {
+            string stagingDir = Path.Combine(_toolsPath, "yt-dlp.utpakking");
+            string libraryDir = Path.Combine(_toolsPath, "_internal");
+            string oldLibraryDir = libraryDir + ".gammel";
+
+            try
+            {
+                if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, true);
+                ZipFile.ExtractToDirectory(archivePath, stagingDir);
+
+                string newExe = Path.Combine(stagingDir, Path.GetFileName(_ytDlpPath));
+                string newLibraryDir = Path.Combine(stagingDir, "_internal");
+                if (!File.Exists(newExe) || !Directory.Exists(newLibraryDir))
+                    throw new InvalidDataException("Arkivet inneholder ikke yt-dlp.");
+
+                if (Directory.Exists(oldLibraryDir)) Directory.Delete(oldLibraryDir, true);
+                bool hadLibrary = Directory.Exists(libraryDir);
+                if (hadLibrary) Directory.Move(libraryDir, oldLibraryDir);
+
+                try
+                {
+                    Directory.Move(newLibraryDir, libraryDir);
+                    File.Move(newExe, _ytDlpPath, overwrite: true);
+                }
+                catch
+                {
+                    if (Directory.Exists(libraryDir)) Directory.Delete(libraryDir, true);
+                    if (hadLibrary) Directory.Move(oldLibraryDir, libraryDir);
+                    throw;
+                }
+
+                try { if (hadLibrary) Directory.Delete(oldLibraryDir, true); } catch { }
+            }
+            finally
+            {
+                try { if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, true); } catch { }
             }
         }
 
