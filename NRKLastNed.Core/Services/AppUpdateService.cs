@@ -84,7 +84,7 @@ namespace NRKLastNed.Core.Services
             }
             catch { }
 
-            return "1.55";
+            return "1.56";
         }
 
         public async Task<AppUpdateInfo> CheckForAppUpdatesAsync()
