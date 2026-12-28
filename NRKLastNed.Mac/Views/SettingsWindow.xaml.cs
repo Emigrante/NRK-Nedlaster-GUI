@@ -31,14 +31,16 @@ namespace NRKLastNed.Mac.Views
             AvaloniaXamlLoader.Load(this);
 
             // Find named controls
-            var txtTvOutput = this.FindControl<TextBox>("txtTvOutput")!;
-            var txtRadioOutput = this.FindControl<TextBox>("txtRadioOutput")!;
-            var chkUseSameFolder = this.FindControl<CheckBox>("chkUseSameFolder")!;
-            var lblRadioOutput = this.FindControl<TextBlock>("lblRadioOutput")!;
-            var gridRadioOutput = this.FindControl<Grid>("gridRadioOutput")!;
-            var txtTemp = this.FindControl<TextBox>("txtTemp")!;
-            var chkUseSystemTemp = this.FindControl<CheckBox>("chkUseSystemTemp")!;
-            var pnlCustomTemp = this.FindControl<Grid>("pnlCustomTemp")!;
+            lblTvOutput = this.FindControl<TextBlock>("lblTvOutput")!;
+            gridTvOutput = this.FindControl<Grid>("gridTvOutput")!;
+            txtTvOutput = this.FindControl<TextBox>("txtTvOutput")!;
+            txtRadioOutput = this.FindControl<TextBox>("txtRadioOutput")!;
+            chkUseSameFolder = this.FindControl<CheckBox>("chkUseSameFolder")!;
+            lblRadioOutput = this.FindControl<TextBlock>("lblRadioOutput")!;
+            gridRadioOutput = this.FindControl<Grid>("gridRadioOutput")!;
+            txtTemp = this.FindControl<TextBox>("txtTemp")!;
+            chkUseSystemTemp = this.FindControl<CheckBox>("chkUseSystemTemp")!;
+            pnlCustomTemp = this.FindControl<Grid>("pnlCustomTemp")!;
             cmbResolution = this.FindControl<ComboBox>("cmbResolution")!;
             cmbDefaultCodec = this.FindControl<ComboBox>("cmbDefaultCodec")!;
             cmbTheme = this.FindControl<ComboBox>("cmbTheme")!;
@@ -113,6 +115,12 @@ namespace NRKLastNed.Mac.Views
                 btnAppUpdate.Content = "Oppdater";
                 btnAppUpdate.IsEnabled = true;
             }
+            else if (_pendingAppUpdate?.LatestVersion == "Kunne ikke sjekke")
+            {
+                lblAppVersion.Text = "Kunne ikke sjekke etter ny versjon";
+                btnAppUpdate.Content = "Oppdater";
+                btnAppUpdate.IsEnabled = false;
+            }
             else
             {
                 lblAppVersion.Text = "Siste versjon installert";
@@ -139,6 +147,12 @@ namespace NRKLastNed.Mac.Views
                     lblYtDlpVersion.Text = "Ny versjon tilgjengelig";
                     btnYtDlpUpdate.Content = "Oppdater";
                     btnYtDlpUpdate.IsEnabled = true;
+                }
+                else if (_pendingYtDlpUpdate.LatestVersion == "Kunne ikke sjekke")
+                {
+                    lblYtDlpVersion.Text = "Kunne ikke sjekke etter ny versjon";
+                    btnYtDlpUpdate.Content = "Oppdater";
+                    btnYtDlpUpdate.IsEnabled = false;
                 }
                 else
                 {
@@ -167,6 +181,12 @@ namespace NRKLastNed.Mac.Views
                 btnFfmpegUpdate.Content = "Oppdater";
                 btnFfmpegUpdate.IsEnabled = true;
             }
+            else if (_pendingFfmpegUpdate?.LatestVersion == "Kunne ikke sjekke")
+            {
+                lblFfmpegVersion.Text = "Kunne ikke sjekke etter ny versjon";
+                btnFfmpegUpdate.Content = "Oppdater";
+                btnFfmpegUpdate.IsEnabled = false;
+            }
             else
             {
                 lblFfmpegVersion.Text = "Siste versjon installert";
@@ -191,6 +211,7 @@ namespace NRKLastNed.Mac.Views
                 btnAppUpdate.IsEnabled = false;
                 lblAppVersion.Text = "Laster ned...";
                 await _appUpdateService.PerformAppUpdateAsync(_pendingAppUpdate);
+                await CheckVersionsAsync();
             }
         }
 
@@ -224,7 +245,11 @@ namespace NRKLastNed.Mac.Views
                     {
                         var updateResult = await _ffmpegUpdateService.UpdateFfmpegAsync(_pendingFfmpegUpdate, progress);
 
-                        if (updateResult.ChecksumVerified)
+                        if (!updateResult.Success)
+                        {
+                            await ShowMessageBoxAsync(updateResult.Message, "Feil", MessageBoxType.Error);
+                        }
+                        else if (updateResult.ChecksumVerified)
                         {
                             await ShowMessageBoxAsync(
                                 $"FFmpeg er installert og oppdatert!\n\n" +

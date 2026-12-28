@@ -211,7 +211,12 @@ namespace NRKLastNed.Core.ViewModels
                 string normalized = GpuUsageLevels.Normalize(value);
                 if (_settings.GpuUsageLevel == normalized) return;
                 _settings.GpuUsageLevel = normalized;
-                AppSettings.Save(_settings);
+
+                // Lagre på ferske innstillinger, ellers overskrives valg gjort i nedlastingsvinduet i mellomtiden
+                var saved = AppSettings.Load();
+                saved.GpuUsageLevel = normalized;
+                AppSettings.Save(saved);
+
                 LogService.Log($"GPU-bruk satt til {GpuUsageLevels.Description(normalized)}", LogLevel.Info, _settings);
                 RaiseGpuUsageLevelChanged();
             }
@@ -261,8 +266,11 @@ namespace NRKLastNed.Core.ViewModels
         public event EventHandler<(string Title, int CurrentIndex, int TotalCount)>? DownloadItemStarted;
         public event EventHandler<(string status, double percent)>? DownloadItemProgress;
         public event EventHandler<ItemProgressEventArgs>? ItemDetailedProgress;
-        public event EventHandler? DownloadCompleted;
+        public event EventHandler<DownloadBatchResult>? DownloadCompleted;
         public event EventHandler<string>? RawOutputReceived;
+
+        // Installasjonsprogrammet er startet og venter på at programmet lukkes
+        public event EventHandler? ExitRequested;
 
         public MainViewModel(IPlatformService? platform = null, IDialogService? dialogService = null)
         {
@@ -561,7 +569,7 @@ namespace NRKLastNed.Core.ViewModels
                     if (!proceed) return;
                 }
 
-                await _appUpdateService.PerformAppUpdateAsync(PendingAppUpdate);
+                await _appUpdateService.PerformAppUpdateAsync(PendingAppUpdate, () => ExitRequested?.Invoke(this, EventArgs.Empty));
             }
         }
 
@@ -685,6 +693,15 @@ namespace NRKLastNed.Core.ViewModels
                 TotalProgress = 0;
                 IsProgressIndeterminate = false;
             }
+            catch (Exception ex)
+            {
+                // Feilen er allerede logget av tjenesten
+                StatusMessage = $"Analyse feilet: {ex.Message}";
+                BatchStatusMessage = "";
+                TotalProgress = 0;
+                IsProgressIndeterminate = false;
+                InputUrl = urlToProcess;
+            }
             finally
             {
                 IsAnalyzing = false;
@@ -736,6 +753,7 @@ namespace NRKLastNed.Core.ViewModels
 
             int totalCount = itemsToDownload.Count;
             int currentIndex = 0;
+            int failedCount = 0;
             TotalProgress = 0;
             IsProgressIndeterminate = false;
 
@@ -827,6 +845,7 @@ namespace NRKLastNed.Core.ViewModels
                     }
                     catch (Exception ex)
                     {
+                        failedCount++;
                         item.Status = "Feilet";
                         RawOutputReceived?.Invoke(this, $"✖ Feilet: {ex.Message}");
                         DownloadItemProgress?.Invoke(this, (item.Status, item.Progress));
@@ -841,26 +860,37 @@ namespace NRKLastNed.Core.ViewModels
                 }
                 else
                 {
-                    StatusMessage = "Alle nedlastinger fullfort!";
+                    StatusMessage = failedCount == 0
+                        ? "Alle nedlastinger fullført!"
+                        : $"Ferdig, men {failedCount} av {totalCount} nedlastinger feilet.";
                     BatchStatusMessage = "";
                     TotalProgress = 100;
                 }
             }
             finally
             {
+                bool isCancelled = token.IsCancellationRequested;
                 IsDownloading = false;
                 _cts?.Dispose();
                 _cts = null;
 
-                DownloadCompleted?.Invoke(this, EventArgs.Empty);
+                DownloadCompleted?.Invoke(this, new DownloadBatchResult
+                {
+                    TotalCount = totalCount,
+                    FailedCount = failedCount,
+                    IsCancelled = isCancelled
+                });
             }
         }
 
         public void Dispose()
         {
             _hardwareMonitor?.Dispose();
-            _analysisCts?.Dispose();
-            _cts?.Dispose();
+
+            // Avbryt pågående arbeid, ellers kjører yt-dlp og FFmpeg videre etter at programmet er lukket.
+            // Kildene frigjøres av metodene som opprettet dem.
+            _analysisCts?.Cancel();
+            _cts?.Cancel();
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;

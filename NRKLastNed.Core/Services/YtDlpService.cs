@@ -160,12 +160,12 @@ namespace NRKLastNed.Core.Services
                                         // Har vi totalen fra JSON-en, trengs ikke ekstraprosessen lenger
                                         if (knownTotalCount == null)
                                         {
-                                            if (root.TryGetProperty("playlist_count", out var pcProp) && pcProp.TryGetInt32(out int pc) && pc > 0)
+                                            if (TryGetInt(root, "playlist_count", out int pc) && pc > 0)
                                             {
                                                 knownTotalCount = pc;
                                                 totalCountCts.Cancel();
                                             }
-                                            else if (root.TryGetProperty("n_entries", out var neProp) && neProp.TryGetInt32(out int ne) && ne > 0)
+                                            else if (TryGetInt(root, "n_entries", out int ne) && ne > 0)
                                             {
                                                 knownTotalCount = ne;
                                                 totalCountCts.Cancel();
@@ -314,7 +314,7 @@ namespace NRKLastNed.Core.Services
                 using (JsonDocument doc = JsonDocument.Parse(output))
                 {
                     var root = doc.RootElement;
-                    if (root.TryGetProperty("playlist_count", out var pCountProp) && pCountProp.TryGetInt32(out int pCount) && pCount > 0)
+                    if (TryGetInt(root, "playlist_count", out int pCount) && pCount > 0)
                     {
                         return pCount;
                     }
@@ -348,6 +348,17 @@ namespace NRKLastNed.Core.Services
             return null;
         }
 
+        /// <summary>
+        /// Leser et heltall. TryGetInt32 kaster unntak når feltet er null eller tekst, og da ville hele elementet falt bort.
+        /// </summary>
+        private static bool TryGetInt(JsonElement element, string name, out int value)
+        {
+            value = 0;
+            return element.TryGetProperty(name, out var prop) &&
+                   prop.ValueKind == JsonValueKind.Number &&
+                   prop.TryGetInt32(out value);
+        }
+
         internal DownloadItem? ParseJsonEntry(JsonElement root, string url, bool isTelevision) => ParseJsonToDownloadItem(root, isTelevision);
 
         internal List<string> ExtractResolutionsFromJson(JsonElement root)
@@ -357,7 +368,7 @@ namespace NRKLastNed.Core.Services
             {
                 foreach (var f in formats.EnumerateArray())
                 {
-                    if (f.TryGetProperty("height", out var hProp) && hProp.TryGetInt32(out int h) && h > 0)
+                    if (TryGetInt(f, "height", out int h) && h > 0)
                     {
                         resolutions.Add(h.ToString());
                     }
@@ -379,18 +390,22 @@ namespace NRKLastNed.Core.Services
             string rawTitle = root.TryGetProperty("title", out var tProp) ? (tProp.GetString() ?? "Ukjent tittel") : "Ukjent tittel";
             string series = root.TryGetProperty("series", out var sProp) ? (sProp.GetString() ?? "") : "";
             string episodeJson = root.TryGetProperty("episode", out var epProp) ? (epProp.GetString() ?? "") : "";
-            int? seasonNum = root.TryGetProperty("season_number", out var snProp) && snProp.TryGetInt32(out int sVal) ? sVal : null;
-            int? episodeNum = root.TryGetProperty("episode_number", out var enProp) && enProp.TryGetInt32(out int eVal) ? eVal : null;
+            int? seasonNum = TryGetInt(root, "season_number", out int sVal) ? sVal : null;
+            int? episodeNum = TryGetInt(root, "episode_number", out int eVal) ? eVal : null;
 
             // Mangler sesong/episode i metadata, prøv tittelen
             if (!seasonNum.HasValue || !episodeNum.HasValue)
             {
                 var seMatch = ShortSeasonEpisodeRegex().Match(rawTitle);
+                bool matchedTitle = seMatch.Success;
                 if (!seMatch.Success && !string.IsNullOrEmpty(url))
                     seMatch = ShortSeasonEpisodeRegex().Match(url);
 
                 if (!seMatch.Success)
+                {
                     seMatch = LongSeasonEpisodeRegex().Match(rawTitle);
+                    matchedTitle = seMatch.Success;
+                }
 
                 if (!seMatch.Success && !string.IsNullOrEmpty(url))
                     seMatch = UrlSeasonEpisodeRegex().Match(url);
@@ -402,7 +417,8 @@ namespace NRKLastNed.Core.Services
                     if (!episodeNum.HasValue && int.TryParse(seMatch.Groups[2].ValueSpan, out int eParsed))
                         episodeNum = eParsed;
 
-                    if (string.IsNullOrEmpty(series) && seMatch.Index > 0)
+                    // Posisjonen gjelder bare tittelen når treffet kom derfra, ikke fra URL-en
+                    if (matchedTitle && string.IsNullOrEmpty(series) && seMatch.Index > 0)
                     {
                         series = rawTitle[..seMatch.Index].Trim(' ', '-', ':', '.');
                     }
@@ -547,7 +563,7 @@ namespace NRKLastNed.Core.Services
             {
                 foreach (var f in formats.EnumerateArray())
                 {
-                    if (f.TryGetProperty("height", out var hProp) && hProp.TryGetInt32(out int h) && h > 0)
+                    if (TryGetInt(f, "height", out int h) && h > 0)
                     {
                         resolutions.Add(h.ToString());
                     }
@@ -805,6 +821,11 @@ namespace NRKLastNed.Core.Services
             string tempPath = _settings.UseSystemTemp ? Path.Combine(Path.GetTempPath(), "NRKDownload") : _settings.TempFolder;
             if (string.IsNullOrEmpty(tempPath)) tempPath = Path.Combine(Path.GetTempPath(), "NRKDownload");
 
+            // Er mappene like, må temp-filene ligge for seg selv. Ellers kan opprydningen ved avbrudd
+            // slette en ferdig fil med samme navn fra en tidligere nedlasting.
+            bool useTempSubfolder = IsSameFolder(tempPath, outputFolder);
+            if (useTempSubfolder) tempPath = Path.Combine(tempPath, "NRKDownload");
+
             if (!Directory.Exists(tempPath)) Directory.CreateDirectory(tempPath);
             if (!Directory.Exists(outputFolder)) Directory.CreateDirectory(outputFolder);
 
@@ -856,8 +877,12 @@ namespace NRKLastNed.Core.Services
                 startInfo.ArgumentList.Add("--no-mtime");
                 startInfo.ArgumentList.Add("--convert-subs");
                 startInfo.ArgumentList.Add("srt");
-                startInfo.ArgumentList.Add("--postprocessor-args");
-                startInfo.ArgumentList.Add($"Merger+VideoRemuxer:-metadata:s:a:0 language={langCode}");
+                // "A+B:" betyr postprosessor A med program B, så hver postprosessor må ha sitt eget argument
+                foreach (var postprocessor in new[] { "Merger", "VideoRemuxer" })
+                {
+                    startInfo.ArgumentList.Add("--postprocessor-args");
+                    startInfo.ArgumentList.Add($"{postprocessor}:-metadata:s:a:0 language={langCode}");
+                }
             }
             else
             {
@@ -936,20 +961,19 @@ namespace NRKLastNed.Core.Services
                         LogService.Log($"Avbrutt: {item.Title}", LogLevel.Info, _settings);
                         try { if (!process.HasExited) process.Kill(true); } catch { }
 
-                        try
-                        {
-                            await Task.Delay(500).ConfigureAwait(false);
-                            var filesToDelete = Directory.GetFiles(tempPath, $"{cleanupBasePattern}*");
-                            foreach (var file in filesToDelete) try { File.Delete(file); } catch { }
-                            LogService.Log("Temp-filer slettet.", LogLevel.Debug, _settings);
-                        }
-                        catch (Exception ex) { LogService.Log($"Feil v/sletting av temp: {ex.Message}", LogLevel.Error, _settings); }
+                        await Task.Delay(500).ConfigureAwait(false);
+                        DeleteTempFiles(tempPath, cleanupBasePattern);
                         throw;
                     }
                 }
             }
 
-            if (token.IsCancellationRequested) return;
+            // Avbrutt idet yt-dlp avsluttet. Må kaste, ellers blir elementet markert som ferdig
+            if (token.IsCancellationRequested)
+            {
+                DeleteTempFiles(tempPath, cleanupBasePattern);
+                throw new OperationCanceledException(token);
+            }
 
             downloadStopwatch.Stop();
             downloadStepProgress?.Report(100);
@@ -963,15 +987,20 @@ namespace NRKLastNed.Core.Services
                 try
                 {
                     processingStepProgress?.Report(0);
-                    await ReencodeVideoAsync(fullOutputPath, item.SelectedCodec, progressText, progressPercent, processingStepProgress, rawOutputProgress, token).ConfigureAwait(false);
+                    bool reencoded = await ReencodeVideoAsync(fullOutputPath, item.SelectedCodec, progressText, progressPercent, processingStepProgress, rawOutputProgress, token).ConfigureAwait(false);
+                    if (!reencoded)
+                    {
+                        // Originalfilen beholdes, så filnavnet må ikke påstå at den er rekodet
+                        finalFileName = FileNameFormatter.BuildOutputFileName(item, VideoCodecs.H264);
+                        item.FileName = finalFileName;
+                    }
                     processingStepProgress?.Report(100);
                 }
                 catch (OperationCanceledException)
                 {
                     LogService.Log($"Rekoding avbrutt: {item.Title}", LogLevel.Info, _settings);
                     await Task.Delay(500).ConfigureAwait(false);
-                    foreach (var file in Directory.GetFiles(tempPath, $"{cleanupBasePattern}*"))
-                        try { File.Delete(file); } catch { }
+                    DeleteTempFiles(tempPath, cleanupBasePattern);
                     throw;
                 }
             }
@@ -984,17 +1013,25 @@ namespace NRKLastNed.Core.Services
             if (File.Exists(fullOutputPath))
             {
                 string dest = Path.Combine(outputFolder, finalFileName);
-                if (File.Exists(dest)) File.Delete(dest);
 
+                // Flytter rett over en eventuell gammel fil, så den ikke går tapt hvis flyttingen feiler
                 bool moved = false;
                 for (int i = 0; i < 5; i++)
                 {
-                    try { File.Move(fullOutputPath, dest); moved = true; break; }
+                    try { File.Move(fullOutputPath, dest, overwrite: true); moved = true; break; }
                     catch { await Task.Delay(500).ConfigureAwait(false); }
                 }
 
                 if (moved)
                 {
+                    // yt-dlp beholder undertekstfilene (.srt) etter at de er lagt inn i videoen
+                    DeleteTempFiles(tempPath, cleanupBasePattern);
+                    if (useTempSubfolder)
+                    {
+                        // Sletter bare mappen når den er tom
+                        try { Directory.Delete(tempPath); } catch { }
+                    }
+
                     LogService.Log($"Ferdig! Lagret til: {dest}", LogLevel.Info, _settings);
                     downloadStepProgress?.Report(100);
                     processingStepProgress?.Report(100);
@@ -1017,14 +1054,41 @@ namespace NRKLastNed.Core.Services
             }
         }
 
+        private static bool IsSameFolder(string a, string b)
+        {
+            return string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
+                StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Sletter temp-filene som hører til én nedlasting.
+        /// </summary>
+        private void DeleteTempFiles(string tempPath, string baseName)
+        {
+            try
+            {
+                foreach (var file in Directory.GetFiles(tempPath, $"{baseName}*"))
+                {
+                    try { File.Delete(file); } catch { }
+                }
+                LogService.Log("Temp-filer slettet.", LogLevel.Debug, _settings);
+            }
+            catch (Exception ex)
+            {
+                LogService.Log($"Feil v/sletting av temp: {ex.Message}", LogLevel.Error, _settings);
+            }
+        }
+
         private const double DownloadShareWhenReencoding = 50;
 
         /// <summary>
         /// Rekoder første videostrøm med FFmpeg ved bruk av maskinvareakselerasjon (GPU) dersom tilgjengelig,
         /// med automatisk fallback til CPU ved feil. Lyd, undertekster og vedlegg kopieres uendret.
-        /// Erstatter inputFile med resultatet når rekodingen lykkes.
+        /// Erstatter inputFile med resultatet når rekodingen lykkes. Returnerer false når originalfilen er beholdt.
         /// </summary>
-        private async Task ReencodeVideoAsync(string inputFile, string codec, IProgress<string> progressText, IProgress<double> progressPercent, IProgress<double>? processingStepProgress, IProgress<string>? rawOutputProgress, CancellationToken token)
+        private async Task<bool> ReencodeVideoAsync(string inputFile, string codec, IProgress<string> progressText, IProgress<double> progressPercent, IProgress<double>? processingStepProgress, IProgress<string>? rawOutputProgress, CancellationToken token)
         {
             var encoderInfo = await HardwareEncoderService.GetEncoderAsync(codec, _settings.UseHardwareAcceleration, _ffmpegPath).ConfigureAwait(false);
             bool success = await TryRunFfmpegEncodeAsync(inputFile, codec, encoderInfo, progressText, progressPercent, processingStepProgress, rawOutputProgress, token).ConfigureAwait(false);
@@ -1043,6 +1107,8 @@ namespace NRKLastNed.Core.Services
                 LogService.Log($"Rekoding feilet for {inputFile}. Beholder originalfilen.", LogLevel.Error, _settings);
                 rawOutputProgress?.Report("⚠ Rekoding feilet. Beholder originalfilen uten omkoding.");
             }
+
+            return success;
         }
 
         private async Task<bool> TryRunFfmpegEncodeAsync(string inputFile, string codec, HardwareEncoderInfo encoderInfo, IProgress<string> progressText, IProgress<double> progressPercent, IProgress<double>? processingStepProgress, IProgress<string>? rawOutputProgress, CancellationToken token)
@@ -1224,12 +1290,12 @@ namespace NRKLastNed.Core.Services
             {
                 try
                 {
-                    if (File.Exists(inputFile)) File.Delete(inputFile);
-                    File.Move(encodedFile, inputFile);
+                    // Originalen skal bli liggende hvis flyttingen feiler
+                    File.Move(encodedFile, inputFile, overwrite: true);
                     replaced = true;
                     break;
                 }
-                catch when (i < 4)
+                catch
                 {
                     await Task.Delay(400).ConfigureAwait(false);
                 }
@@ -1238,6 +1304,7 @@ namespace NRKLastNed.Core.Services
             if (!replaced)
             {
                 LogService.Log("Kunne ikke erstatte originalfil med rekodet fil.", LogLevel.Error, _settings);
+                try { if (File.Exists(encodedFile)) File.Delete(encodedFile); } catch { }
                 return false;
             }
 
@@ -1424,7 +1491,7 @@ namespace NRKLastNed.Core.Services
         [GeneratedRegex(@"([\\/:*?""<>|\x00-\x1F]*\.+$)|([\\/:*?""<>|\x00-\x1F]+)")]
         private static partial Regex SanitizeFileNameRegex();
 
-        [GeneratedRegex(@"[Ss](\d{1,2})[Ee](\d{1,2})")]
+        [GeneratedRegex(@"[Ss](\d{1,2})[Ee](\d{1,4})")]
         private static partial Regex ShortSeasonEpisodeRegex();
 
         [GeneratedRegex(@"(?:Sesong|S)\s*(\d+).*?(?:Episode|E)\s*(\d+)", RegexOptions.IgnoreCase)]

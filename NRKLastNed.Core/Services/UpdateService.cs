@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.Tasks;
 using NRKLastNed.Core.Contracts;
@@ -72,7 +73,8 @@ namespace NRKLastNed.Core.Services
                     var root = doc.RootElement;
                     info.LatestVersion = root.TryGetProperty("tag_name", out var tagProp) ? (tagProp.GetString() ?? "") : "";
 
-                    string targetAsset = _platform.IsWindows ? "yt-dlp.exe" : "yt-dlp";
+                    // "yt-dlp" uten endelse krever at Python er installert; macOS har en egen frittstående fil
+                    string targetAsset = _platform.IsWindows ? "yt-dlp.exe" : _platform.IsMacOS ? "yt-dlp_macos" : "yt-dlp";
 
                     if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
                     {
@@ -82,7 +84,11 @@ namespace NRKLastNed.Core.Services
                             if (name.Equals(targetAsset, StringComparison.OrdinalIgnoreCase))
                             {
                                 info.DownloadUrl = asset.TryGetProperty("browser_download_url", out var dlProp) ? (dlProp.GetString() ?? "") : "";
-                                break;
+                                info.FileName = name;
+                            }
+                            else if (name.Equals("SHA2-256SUMS", StringComparison.OrdinalIgnoreCase))
+                            {
+                                info.ChecksumUrl = asset.TryGetProperty("browser_download_url", out var cProp) ? (cProp.GetString() ?? "") : "";
                             }
                         }
                     }
@@ -114,17 +120,41 @@ namespace NRKLastNed.Core.Services
                 return await RunInternalUpdate();
             }
 
+            // Last ned ved siden av, så en avbrutt nedlasting ikke ødelegger versjonen som virker
+            string downloadPath = _ytDlpPath + ".ny";
+
             try
             {
                 if (!Directory.Exists(_toolsPath)) Directory.CreateDirectory(_toolsPath);
 
                 using (var responseStream = await _httpClient.GetStreamAsync(info.DownloadUrl))
-                using (var fileStream = new FileStream(_ytDlpPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+                using (var fileStream = new FileStream(downloadPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
                 {
                     await responseStream.CopyToAsync(fileStream);
                 }
 
-                _platform.SetExecutablePermission(_ytDlpPath);
+                string expectedSha256 = await GetExpectedSha256Async(info);
+                if (!string.IsNullOrEmpty(expectedSha256))
+                {
+                    string computedSha256;
+                    using (var fs = new FileStream(downloadPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true))
+                    {
+                        computedSha256 = Convert.ToHexString(await SHA256.HashDataAsync(fs));
+                    }
+
+                    if (!string.Equals(computedSha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        LogService.Log($"SHA-256 for yt-dlp stemmer ikke. Forventet {expectedSha256}, beregnet {computedSha256}", LogLevel.Error);
+                        return "Sikkerhetsadvarsel: SHA-256 sjekksum for yt-dlp stemmer ikke. Filen er slettet, og yt-dlp er ikke oppdatert.";
+                    }
+                }
+                else
+                {
+                    LogService.Log("yt-dlp lastet ned uten SHA-256-kontroll (fant ikke sjekksummen)", LogLevel.Info);
+                }
+
+                _platform.SetExecutablePermission(downloadPath);
+                File.Move(downloadPath, _ytDlpPath, overwrite: true);
 
                 return "yt-dlp er lastet ned og oppdatert!";
             }
@@ -132,6 +162,32 @@ namespace NRKLastNed.Core.Services
             {
                 return $"Feil under nedlasting: {ex.Message}";
             }
+            finally
+            {
+                try { if (File.Exists(downloadPath)) File.Delete(downloadPath); } catch { }
+            }
+        }
+
+        private static async Task<string> GetExpectedSha256Async(ToolUpdateInfo info)
+        {
+            if (string.IsNullOrEmpty(info.ChecksumUrl)) return "";
+
+            try
+            {
+                string content = await _httpClient.GetStringAsync(info.ChecksumUrl);
+                foreach (var line in content.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var parts = line.Split(new[] { ' ', '\t', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length >= 2 && parts[1].TrimStart('*').Equals(info.FileName, StringComparison.OrdinalIgnoreCase))
+                        return parts[0];
+                }
+            }
+            catch (Exception ex)
+            {
+                LogService.Log($"Kunne ikke hente sjekksum for yt-dlp: {ex.Message}", LogLevel.Info);
+            }
+
+            return "";
         }
 
         private async Task<string> RunInternalUpdate()

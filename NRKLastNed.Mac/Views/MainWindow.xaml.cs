@@ -14,6 +14,9 @@ namespace NRKLastNed.Mac.Views
             AvaloniaXamlLoader.Load(this);
             _vm = new MainViewModel();
             DataContext = _vm;
+
+            // Stopper yt-dlp og FFmpeg hvis vinduet lukkes under nedlasting
+            Closed += (s, e) => _vm.Dispose();
         }
 
         private async void OpenSettings_Click(object sender, RoutedEventArgs e)

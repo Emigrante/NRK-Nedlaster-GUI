@@ -19,6 +19,8 @@ namespace NRKLastNed.Core.Models
         public string LatestVersion { get; set; } = "";
         public string CurrentVersion { get; set; } = "";
         public string DownloadUrl { get; set; } = "";
+        public string ChecksumUrl { get; set; } = "";
+        public string FileName { get; set; } = "";
     }
 
     public class FfmpegUpdateInfo

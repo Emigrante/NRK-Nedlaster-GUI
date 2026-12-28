@@ -16,7 +16,12 @@ namespace NRKLastNed.Core.Services
         /// Film/enkeltprogram: &lt;Film.navn&gt;.&lt;oppløsning&gt;.&lt;kodek&gt;-NRKNedlaster.mkv
         /// Radio: &lt;Programnavn&gt;.&lt;Episodenavn&gt;-NRKNedlaster.mp3 (eller &lt;Programnavn&gt;-NRKNedlaster.mp3)
         /// </summary>
-        public static string BuildOutputFileName(DownloadItem item)
+        public static string BuildOutputFileName(DownloadItem item) => BuildOutputFileName(item, item?.SelectedCodec);
+
+        /// <summary>
+        /// Som over, men med en annen kodek enn den som er valgt (f.eks. når rekodingen feilet og originalen beholdes).
+        /// </summary>
+        public static string BuildOutputFileName(DownloadItem? item, string? actualCodec)
         {
             if (item == null) return $"Nedlasting{Suffix}.mkv";
 
@@ -42,7 +47,7 @@ namespace NRKLastNed.Core.Services
 
             // TV / Video: Alltid .mkv
             string res = GetSceneResolutionTag(item);
-            string codec = VideoCodecs.GetSceneCodecTag(item.SelectedCodec);
+            string codec = VideoCodecs.GetSceneCodecTag(actualCodec);
 
             // TV-serie med sesong/episode: <serienavn>.<episode/sesong>.<oppløsning>.WEB.<kodek>-NRKNedlaster.mkv
             if (!string.IsNullOrWhiteSpace(item.SeasonEpisode))

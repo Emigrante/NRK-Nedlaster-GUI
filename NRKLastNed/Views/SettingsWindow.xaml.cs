@@ -30,7 +30,7 @@ namespace NRKLastNed.Views
             InitializeComponent();
             _settings = AppSettings.Load();
             _toolUpdateService = new UpdateService();
-            _appUpdateService = new AppUpdateService();
+            _appUpdateService = new AppUpdateService(dialogService: new WpfDialogService(this));
             _ffmpegUpdateService = new FfmpegUpdateService();
 
             this.Loaded += (s, e) => InitializeUI();
@@ -106,6 +106,12 @@ namespace NRKLastNed.Views
                 btnAppUpdate.Content = "Oppdater";
                 btnAppUpdate.IsEnabled = true;
             }
+            else if (_pendingAppUpdate?.LatestVersion == "Kunne ikke sjekke")
+            {
+                lblAppVersion.Text = "Kunne ikke sjekke etter ny versjon";
+                btnAppUpdate.Content = "Oppdater";
+                btnAppUpdate.IsEnabled = false;
+            }
             else
             {
                 lblAppVersion.Text = "Siste versjon installert";
@@ -132,6 +138,12 @@ namespace NRKLastNed.Views
                 lblYtDlpVersion.Text = "Ny versjon tilgjengelig";
                 btnYtDlpUpdate.Content = "Oppdater";
                 btnYtDlpUpdate.IsEnabled = true;
+            }
+            else if (_pendingYtDlpUpdate?.LatestVersion == "Kunne ikke sjekke")
+            {
+                lblYtDlpVersion.Text = "Kunne ikke sjekke etter ny versjon";
+                btnYtDlpUpdate.Content = "Oppdater";
+                btnYtDlpUpdate.IsEnabled = false;
             }
             else
             {
@@ -163,6 +175,12 @@ namespace NRKLastNed.Views
                 btnFfmpegUpdate.Content = "Oppdater";
                 btnFfmpegUpdate.IsEnabled = true;
             }
+            else if (_pendingFfmpegUpdate?.LatestVersion == "Kunne ikke sjekke")
+            {
+                lblFfmpegVersion.Text = "Kunne ikke sjekke etter ny versjon";
+                btnFfmpegUpdate.Content = "Oppdater";
+                btnFfmpegUpdate.IsEnabled = false;
+            }
             else
             {
                 // Oppdatert
@@ -188,10 +206,15 @@ namespace NRKLastNed.Views
             {
                 btnAppUpdate.IsEnabled = false;
                 lblAppVersion.Text = "Laster ned...";
+                bool isExiting = false;
                 await _appUpdateService.PerformAppUpdateAsync(_pendingAppUpdate, () =>
                 {
+                    isExiting = true;
                     Application.Current.Shutdown();
                 });
+
+                // Oppdateringen feilet: vis status og knapp på nytt i stedet for "Laster ned..."
+                if (!isExiting) await CheckVersionsAsync();
             }
         }
 
@@ -225,7 +248,11 @@ namespace NRKLastNed.Views
                     {
                         var updateResult = await _ffmpegUpdateService.UpdateFfmpegAsync(_pendingFfmpegUpdate, progress);
 
-                        if (updateResult.ChecksumVerified)
+                        if (!updateResult.Success)
+                        {
+                            MessageBox.Show(updateResult.Message, "Feil", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
+                        else if (updateResult.ChecksumVerified)
                         {
                             MessageBox.Show(
                                 $"FFmpeg er installert og oppdatert!\n\n" +

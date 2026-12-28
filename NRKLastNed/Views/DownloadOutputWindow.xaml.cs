@@ -59,6 +59,15 @@ namespace NRKLastNed.Views
 
         private void OnWindowIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
+            // Valgene kan være endret i Innstillinger siden sist
+            if (IsVisible)
+            {
+                var settings = AppSettings.Load();
+                chkAutoOpen.IsChecked = settings.AutoOpenDownloadLog;
+                chkAutoClose.IsChecked = settings.AutoCloseDownloadLog;
+                chkDebugLog.IsChecked = settings.IsDebugDownloadLog;
+            }
+
             // Hvis vinduet nettopp ble synlig igjen, scroll til bunnen av loggen
             if (IsVisible && _currentLogLength > 0 && pnlLog.Visibility == Visibility.Visible)
             {
@@ -316,13 +325,34 @@ namespace NRKLastNed.Views
         }
 
         /// <summary>
-        /// Kalles når alle nedlastinger er fullført.
-        /// Lukker automatisk vinduet hvis "autoclose" er valgt.
+        /// Kalles når nedlastingskøen er ferdig eller avbrutt.
+        /// Lukker automatisk vinduet hvis "autoclose" er valgt, men lar det stå åpent når noe feilet.
         /// </summary>
-        public void NotifyDownloadComplete()
+        public void NotifyDownloadComplete(DownloadBatchResult result)
         {
             Dispatcher.BeginInvoke(() =>
             {
+                if (result.IsCancelled || result.FailedCount > 0)
+                {
+                    string summary = result.IsCancelled
+                        ? "Nedlasting avbrutt"
+                        : $"{result.FailedCount} av {result.TotalCount} nedlastinger feilet";
+
+                    txtCurrentItem.Text = $"⚠ {summary}";
+                    _lastStatus = result.IsCancelled ? "Avbrutt" : "Ferdig med feil";
+                    txtCurrentStatus.Text = _lastStatus;
+
+                    AppendLine("─────────────────────────────────────────────────────────────────");
+                    AppendLine($"⚠ {summary}: {DateTime.Now:HH:mm:ss}");
+                    AppendLine("─────────────────────────────────────────────────────────────────");
+
+                    if (result.FailedCount == 0 && chkAutoClose.IsChecked == true)
+                    {
+                        Hide();
+                    }
+                    return;
+                }
+
                 txtCurrentItem.Text = "✓ Alle nedlastinger fullført!";
                 txtCurrentStatus.Text = "Ferdig";
                 _lastStatus = "Ferdig";

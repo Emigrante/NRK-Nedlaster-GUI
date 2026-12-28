@@ -28,6 +28,7 @@ namespace NRKLastNed.Views
             _vm.ItemDetailedProgress += OnItemDetailedProgress;
             _vm.DownloadCompleted += OnDownloadCompleted;
             _vm.RawOutputReceived += OnRawOutputReceived;
+            _vm.ExitRequested += (s, e) => Application.Current.Shutdown();
 
             Loaded += MainWindow_Loaded;
             StateChanged += MainWindow_StateChanged;
@@ -90,7 +91,7 @@ namespace NRKLastNed.Views
         {
             var win = GetOrCreateOutputWindow();
             win.SetCurrentItem(e.Title, e.CurrentIndex, e.TotalCount);
-            win.UpdateTotalProgress(0, e.TotalCount);
+            win.UpdateTotalProgress(_vm.TotalProgress, e.TotalCount);
             win.AppendLine("");
             win.AppendLine("═════════════════════════════════════════════════════════════════");
             if (e.TotalCount > 1)
@@ -110,9 +111,9 @@ namespace NRKLastNed.Views
             _outputWindow?.UpdateStepProgress(e.Status, e.DownloadPercent, e.ProcessingPercent, e.TotalBatchPercent, e.TotalFilesCount);
         }
 
-        private void OnDownloadCompleted(object? sender, EventArgs e)
+        private void OnDownloadCompleted(object? sender, NRKLastNed.Core.Models.DownloadBatchResult e)
         {
-            _outputWindow?.NotifyDownloadComplete();
+            _outputWindow?.NotifyDownloadComplete(e);
         }
 
         private void OnRawOutputReceived(object? sender, string line)

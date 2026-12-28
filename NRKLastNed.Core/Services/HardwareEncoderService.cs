@@ -109,7 +109,9 @@ namespace NRKLastNed.Core.Services
                     caps.Vendor = GpuVendor.None;
                 }
 
-                _cachedCapabilities = caps;
+                // Uten FFmpeg er ingenting testet. Ikke lagre svaret, så GPU-en oppdages når FFmpeg er lastet ned
+                if (File.Exists(ffmpegPath))
+                    _cachedCapabilities = caps;
                 LogService.Log($"Maskinvare-deteksjon: GPU='{caps.GpuName}', Produsent={caps.Vendor}, AV1={caps.SupportsAv1}, HEVC={caps.SupportsHevc}, H264={caps.SupportsH264}", LogLevel.Info);
                 return caps;
             }
