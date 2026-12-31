@@ -101,7 +101,7 @@ Disse verktøyene ligger i undermappen `Tools`. Programmet holder disse oppdater
 ## 💻 Systemkrav
 
 * Windows 10 / 11 (64-bit) eller macOS (10.15+ / Apple Silicon / Intel).
-* .NET 8.0 Runtime (dersom rammeverket ikke allerede er installert).
+* .NET 10.0 Runtime (dersom rammeverket ikke allerede er installert).
 * Internettilkobling.
 * Valgfritt grafikkort for maskinvareakselerasjon:
   * Intel Arc / Intel Core med Iris Xe / UHD Graphics (Intel QSV)

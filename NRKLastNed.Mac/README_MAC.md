@@ -4,7 +4,7 @@ Dette er macOS-versjonen av NRK Nedlaster GUI, bygget med Avalonia UI.
 
 ## Setup
 
-1. Installer .NET 8.0 SDK hvis du ikke har det:
+1. Installer .NET 10.0 SDK hvis du ikke har det:
    ```bash
    brew install dotnet
    ```
