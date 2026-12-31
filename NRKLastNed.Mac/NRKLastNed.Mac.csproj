@@ -6,9 +6,9 @@
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <Platforms>AnyCPU</Platforms>
-    <Version>1.56</Version>
-    <AssemblyVersion>1.56</AssemblyVersion>
-    <FileVersion>1.56</FileVersion>
+    <Version>1.57</Version>
+    <AssemblyVersion>1.57</AssemblyVersion>
+    <FileVersion>1.57</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>
