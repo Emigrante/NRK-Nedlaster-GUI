@@ -1209,6 +1209,13 @@ namespace NRKLastNed.Core.Services
             var encoderInfo = await HardwareEncoderService.GetEncoderAsync(codec, _settings.UseHardwareAcceleration, _ffmpegPath).ConfigureAwait(false);
             bool success = await TryRunFfmpegEncodeAsync(inputFile, codec, encoderInfo, progressText, progressPercent, processingStepProgress, rawOutputProgress, token).ConfigureAwait(false);
 
+            // Dekoderkøen finnes bare for formater GPU-en kan dekode. Prøv GPU-en uten den før vi går over til treg CPU-koding
+            if (!success && encoderInfo.WithDefaultDecoderQueue() is { } defaultQueueEncoder && !token.IsCancellationRequested)
+            {
+                LogService.Log($"GPU-koding feilet for {codec}. Prøver igjen med standard dekoderkø...", LogLevel.Info, _settings);
+                success = await TryRunFfmpegEncodeAsync(inputFile, codec, defaultQueueEncoder, progressText, progressPercent, processingStepProgress, rawOutputProgress, token).ConfigureAwait(false);
+            }
+
             if (!success && encoderInfo.IsHardwareAccelerated && !token.IsCancellationRequested)
             {
                 var cpuEncoder = HardwareEncoderService.GetCpuEncoder(codec);

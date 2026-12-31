@@ -26,6 +26,24 @@ namespace NRKLastNed.Core.Services
         public string[] EncoderArgs { get; set; } = Array.Empty<string>();
         public string DisplayName { get; set; } = "";
         public bool IsHardwareAccelerated { get; set; }
+
+        /// <summary>
+        /// Samme enkoder uten egen kølengde for dekoderen, eller null når den ikke er satt.
+        /// </summary>
+        public HardwareEncoderInfo? WithDefaultDecoderQueue()
+        {
+            int index = Array.IndexOf(DecoderArgs, "-async_depth");
+            if (index < 0) return null;
+
+            return new HardwareEncoderInfo
+            {
+                EncoderName = EncoderName,
+                DecoderArgs = DecoderArgs.Where((_, i) => i != index && i != index + 1).ToArray(),
+                EncoderArgs = EncoderArgs,
+                DisplayName = DisplayName,
+                IsHardwareAccelerated = IsHardwareAccelerated
+            };
+        }
     }
 
     public class HardwareCapabilities
@@ -220,11 +238,12 @@ namespace NRKLastNed.Core.Services
         {
             return (vendor, type) switch
             {
-                // Intel QSV
+                // Intel QSV. -async_depth i DecoderArgs gjelder dekoderen: standardverdien (4) lar GPU-en stå og vente,
+                // og halverer omtrent farten på 1080p50. Bildene blir de samme uansett verdi.
                 (GpuVendor.Intel, "AV1") => new HardwareEncoderInfo
                 {
                     EncoderName = "av1_qsv",
-                    DecoderArgs = new[] { "-hwaccel", "qsv", "-hwaccel_output_format", "qsv" },
+                    DecoderArgs = new[] { "-hwaccel", "qsv", "-hwaccel_output_format", "qsv", "-async_depth", "16" },
                     EncoderArgs = new[] { "-c:v:0", "av1_qsv", "-preset", "faster", "-global_quality", "28", "-async_depth", "8" },
                     DisplayName = !string.IsNullOrWhiteSpace(gpuName) ? gpuName : "Intel Arc GPU",
                     IsHardwareAccelerated = true
@@ -232,7 +251,7 @@ namespace NRKLastNed.Core.Services
                 (GpuVendor.Intel, "HEVC") => new HardwareEncoderInfo
                 {
                     EncoderName = "hevc_qsv",
-                    DecoderArgs = new[] { "-hwaccel", "qsv", "-hwaccel_output_format", "qsv" },
+                    DecoderArgs = new[] { "-hwaccel", "qsv", "-hwaccel_output_format", "qsv", "-async_depth", "16" },
                     EncoderArgs = new[] { "-c:v:0", "hevc_qsv", "-preset", "faster", "-global_quality", "25", "-async_depth", "8" },
                     DisplayName = !string.IsNullOrWhiteSpace(gpuName) ? gpuName : "Intel GPU",
                     IsHardwareAccelerated = true
@@ -240,7 +259,7 @@ namespace NRKLastNed.Core.Services
                 (GpuVendor.Intel, "H264") => new HardwareEncoderInfo
                 {
                     EncoderName = "h264_qsv",
-                    DecoderArgs = new[] { "-hwaccel", "qsv", "-hwaccel_output_format", "qsv" },
+                    DecoderArgs = new[] { "-hwaccel", "qsv", "-hwaccel_output_format", "qsv", "-async_depth", "16" },
                     EncoderArgs = new[] { "-c:v:0", "h264_qsv", "-preset", "faster", "-global_quality", "21", "-async_depth", "8" },
                     DisplayName = !string.IsNullOrWhiteSpace(gpuName) ? gpuName : "Intel GPU",
                     IsHardwareAccelerated = true
